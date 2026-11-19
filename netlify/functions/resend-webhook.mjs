@@ -82,5 +82,41 @@ export default async (req) => {
     await sb(`email_clicks`, { method: "POST", headers: { Prefer: "return=minimal" },
       body: JSON.stringify([{ resend_id: emailId, campaign, email, link, clicked_at: at }]) }).catch(() => {});
   }
+
+  // Spam complaint → keep login working. A complaint puts the address on Resend's
+  // ACCOUNT-WIDE suppression list (it does NOT separate marketing from
+  // transactional), which would also silently block that person's login codes.
+  // So a member who reports a newsletter as spam gets locked out of the app.
+  // Fix: on a complaint,
+  //   • member  → set email_opt_out (the campaign sender already skips these, so
+  //               no more marketing) AND lift the Resend suppression so their
+  //               login OTP keeps sending.
+  //   • contact → honour it globally (global_opt_out); leave the suppression,
+  //               since non-members don't log in.
+  // Bounces are left alone (re-sending to a bouncing address would just re-bounce).
+  if (type === "email.complained") {
+    const addr = (Array.isArray(evt.data?.to) ? evt.data.to[0] : evt.data?.to) || null;
+    const lc = addr ? String(addr).trim().toLowerCase() : null;
+    if (lc) {
+      const enc = encodeURIComponent(lc);
+      const mr = await sb(`allowed_emails?email=eq.${enc}&select=email&limit=1`);
+      const isMember = mr.ok && (await mr.json().catch(() => []))?.length > 0;
+      if (isMember) {
+        await sb(`allowed_emails?email=eq.${enc}`, {
+          method: "PATCH", headers: { Prefer: "return=minimal" },
+          body: JSON.stringify({ email_opt_out: true }) }).catch(() => {});
+        const RK = process.env.RESEND_API_KEY;
+        if (RK) {
+          // Idempotent: a 404 (nothing to remove) is fine.
+          await fetch(`https://api.resend.com/suppressions/${enc}`, {
+            method: "DELETE", headers: { Authorization: `Bearer ${RK}` } }).catch(() => {});
+        }
+      } else {
+        await sb(`email_contacts?email=eq.${enc}`, {
+          method: "PATCH", headers: { Prefer: "return=minimal" },
+          body: JSON.stringify({ global_opt_out: true }) }).catch(() => {});
+      }
+    }
+  }
   return ok();
 };
