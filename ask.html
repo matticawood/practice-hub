@@ -982,18 +982,24 @@
   .fr-page .fb-follow{ max-width:64ch; }
   .fr-cancelled{ max-width:46ch; margin:40px auto 0; text-align:center; color:var(--muted); font-size:.95rem; line-height:1.6; }
   /* score: in full view, warm paper, lit — part of the room (soft seam, no hard panel) */
-  .fr-score{ grid-area:score; min-width:0; background:#f4efe3; box-shadow:inset 24px 0 40px -34px rgba(0,0,0,.85); display:grid; grid-template-rows:minmax(0,1fr); min-height:0; }
-  /* The score can be any shape: a tall multi-page PDF, a single portrait page, or a
-     wide landscape scan. Fit it to the width; a short one centres in the paper, a
-     tall one aligns to the top and scrolls (safe so the top is never clipped). */
-  .fr-score-wrap{ overflow:auto; padding:0; min-height:0; display:grid; align-content:safe center; }
-  .fr-sheet{ width:100%; box-sizing:border-box; background:#f4efe3; padding:clamp(10px,1.6vw,22px); }
-  .fr-sheet > img{ width:100%; display:block; border-radius:2px; box-shadow:0 1px 5px rgba(0,0,0,.16); }
+  /* A proper document viewer: dark-grey canvas, the page(s) as paper, zoomable and
+     pannable. --fr-z is the zoom (1 = fit width); zooming past 1 widens the page so
+     the wrap scrolls in both directions, like Adobe. Works for a tall PDF, a single
+     page, or a landscape scan. */
+  .fr-score{ grid-area:score; min-width:0; background:#2b2b31; display:grid; grid-template-rows:minmax(0,1fr); min-height:0; position:relative; --fr-z:1; }
+  .fr-score-wrap{ overflow:auto; padding:18px; box-sizing:border-box; min-height:0; background:#2b2b31; }
+  .fr-sheet{ width:calc(var(--fr-z,1) * 100%); max-width:none; margin:0 auto; box-sizing:border-box; background:#f4efe3; border-radius:3px; overflow:hidden; box-shadow:0 3px 20px rgba(0,0,0,.5); }
+  .fr-sheet > img{ width:100%; display:block; }
   .fr-pdf{ background:#f4efe3; }
   .fr-pdf-page{ display:block; width:100%; }
   .fr-pdf-page + .fr-pdf-page{ border-top:1px solid rgba(0,0,0,.08); }
   .fr-pdf-wait{ padding:44px 20px; text-align:center; color:#8a857c; font-size:.9rem; }
   .fr-sheet .fb-media{ padding:18px; }
+  /* zoom controls */
+  .fr-zoom{ position:absolute; right:14px; bottom:14px; z-index:5; display:flex; align-items:center; gap:2px; background:rgba(18,20,24,.92); border:1px solid rgba(255,255,255,.14); border-radius:11px; padding:3px; -webkit-backdrop-filter:blur(8px); backdrop-filter:blur(8px); box-shadow:0 10px 26px -12px #000; }
+  .fr-zb{ min-width:34px; height:30px; display:flex; align-items:center; justify-content:center; background:none; border:0; color:#e9e8ee; font:inherit; font-size:1.05rem; font-weight:600; cursor:pointer; border-radius:7px; }
+  .fr-zb:hover{ background:rgba(255,255,255,.1); }
+  .fr-zlvl{ font-size:.76rem; min-width:50px; font-variant-numeric:tabular-nums; }
   .fr-sheet .fb-scoreview iframe{ width:100%; height:calc(100dvh - 60px); border:0; display:block; background:#f4efe3; }
   .fr-score-fab, .fr-score-grab, .fr-score-scrim, .fr-sheet-trigger{ display:none; }
   /* waiting: the room sits behind, softly blurred, with the status floating over it */
@@ -1079,11 +1085,11 @@
     /* the score slides up from the bottom and scrolls there */
     .fr-score-scrim{ display:block; position:fixed; inset:0; z-index:190; background:rgba(0,0,0,.55); opacity:0; pointer-events:none; transition:opacity .3s; -webkit-backdrop-filter:blur(2px); backdrop-filter:blur(2px); }
     body.fr-sheet-open .fr-score-scrim{ opacity:1; pointer-events:auto; }
-    .fr-score{ position:fixed; left:0; right:0; bottom:0; top:auto; height:90vh; z-index:200; margin:0; border:0; border-radius:20px 20px 0 0; background:#f4efe3; box-shadow:0 -30px 80px -26px #000;
+    .fr-score{ position:fixed; left:0; right:0; bottom:0; top:auto; height:90vh; z-index:200; margin:0; border:0; border-radius:20px 20px 0 0; background:#2b2b31; box-shadow:0 -30px 80px -26px #000;
       transform:translateY(100%); transition:transform .34s cubic-bezier(.4,0,.2,1); grid-template-rows:auto minmax(0,1fr); overflow:hidden; }
     .fr-score.open{ transform:translateY(0); }
     .fr-score-grab{ display:block; position:relative; height:30px; flex:0 0 auto; cursor:pointer; }
-    .fr-score-grab::before{ content:""; position:absolute; top:11px; left:50%; transform:translateX(-50%); width:44px; height:4px; border-radius:3px; background:#c6bfae; }
+    .fr-score-grab::before{ content:""; position:absolute; top:11px; left:50%; transform:translateX(-50%); width:44px; height:4px; border-radius:3px; background:rgba(255,255,255,.32); }
     .fr-score-wrap{ overflow:auto; }
     .fr-score-fab{ display:inline-flex; align-items:center; gap:10px; white-space:nowrap; position:fixed; left:50%; transform:translateX(-50%); bottom:calc(18px + env(safe-area-inset-bottom)); z-index:160;
       padding:12px 20px; border-radius:999px; background:rgba(16,21,18,.92); -webkit-backdrop-filter:blur(16px); backdrop-filter:blur(16px); border:1px solid rgba(52,211,153,.32); color:var(--head); font-weight:600; font-size:.9rem;
@@ -3385,11 +3391,14 @@ function frScoreZone(score, label, inDock){
   // up from the bottom as a sheet you scroll. One markup serves both.
   // inDock: the composer dock carries the "Your sheet music" trigger (above the
   // composer), so the floating bottom pill is omitted and the composer stays flush.
+  _frZoom=1; _frBindZoom();   // reset zoom per view; attach wheel/pinch once
+  const zoomBar = (isImg||isPdf) ? '<div class="fr-zoom"><button class="fr-zb" onclick="frZoom(-1)" aria-label="Zoom out">−</button><button class="fr-zb fr-zlvl" onclick="frZoomFit()" title="Fit to width">100%</button><button class="fr-zb" onclick="frZoom(1)" aria-label="Zoom in">+</button></div>' : '';
   return (inDock ? '' : '<button class="fr-score-fab" onclick="frToggleScore(true)">'+FAB_SHEET+escHtml(label||'Sheet music')+FAB_CHEV+'</button>')
     + '<div class="fr-score-scrim" onclick="frToggleScore(false)"></div>'
     + '<div class="fr-score" id="fr-score">'
     +   '<div class="fr-score-grab" onclick="frToggleScore(false)"></div>'
     +   '<div class="fr-score-wrap"><div class="fr-sheet">'+inner+'</div></div>'
+    +   zoomBar
     + '</div>';
 }
 function frToggleScore(open){
@@ -3398,6 +3407,31 @@ function frToggleScore(open){
   e.classList.toggle('open', isOpen);
   document.body.classList.toggle('fr-sheet-open', isOpen);
   if(isOpen) setTimeout(function(){ window.dispatchEvent(new Event('resize')); }, 60);   // redraw the PDF at full width
+}
+// ── Score viewer zoom/pan ────────────────────────────────────────────────────────
+// Zoom widens the page (--fr-z) so the wrap scrolls in both directions (pan). A PDF
+// re-renders crisply at the new width via the resize listener; images scale with it.
+let _frZoom=1, _frZoomBound=false, _frZoomRedraw=null;
+function _frApplyZoom(){
+  const s=document.getElementById('fr-score'); if(s) s.style.setProperty('--fr-z', _frZoom);
+  const l=document.querySelector('.fr-zlvl'); if(l) l.textContent=Math.round(_frZoom*100)+'%';
+  clearTimeout(_frZoomRedraw); _frZoomRedraw=setTimeout(function(){ window.dispatchEvent(new Event('resize')); }, 150);
+}
+function frZoom(dir){ _frZoom=Math.min(4, Math.max(0.5, Math.round((_frZoom + dir*0.25)*100)/100)); _frApplyZoom(); }
+function frZoomFit(){ _frZoom=1; _frApplyZoom(); }
+function _frBindZoom(){
+  if(_frZoomBound) return; _frZoomBound=true;
+  // Ctrl/Cmd + wheel zooms; a plain wheel scrolls (pans) as normal.
+  document.addEventListener('wheel', function(e){
+    const w=e.target&&e.target.closest&&e.target.closest('.fr-score-wrap'); if(!w) return;
+    if(e.ctrlKey||e.metaKey){ e.preventDefault(); frZoom(e.deltaY<0?1:-1); }
+  }, { passive:false });
+  // Pinch to zoom on touch.
+  let d0=null, z0=1;
+  const dist=function(t){ return Math.hypot(t[0].clientX-t[1].clientX, t[0].clientY-t[1].clientY); };
+  document.addEventListener('touchstart', function(e){ if(e.touches.length===2 && e.target.closest && e.target.closest('.fr-score-wrap')){ d0=dist(e.touches); z0=_frZoom; } }, { passive:true });
+  document.addEventListener('touchmove', function(e){ if(d0!=null && e.touches.length===2){ e.preventDefault(); _frZoom=Math.min(4, Math.max(0.5, Math.round(z0*(dist(e.touches)/d0)*100)/100)); _frApplyZoom(); } }, { passive:false });
+  document.addEventListener('touchend', function(e){ if(e.touches.length<2) d0=null; }, { passive:true });
 }
 // Hold the full-page loader until the score (PDF pages / image) has rendered, so the
 // room appears complete rather than the PDF painting in on its own afterwards.
