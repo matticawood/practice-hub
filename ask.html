@@ -2487,31 +2487,36 @@ function renderQuestionInbox(view, qs){
 // The owner's landing for the question flow: every member's question, grouped
 // into what still needs answering and what's done. Click one to open its thread.
 function renderOwnerInbox(view, qs){
-  const toAnswer = qs.filter(function(r){ return r.status==='open'||r.status==='in_progress'; });
-  const answered = qs.filter(function(r){ return r.status==='delivered'; });
-  const refunded = qs.filter(function(r){ return r.status==='cancelled'; });
-  const row = function(r){
+  qs = qs || [];
+  const byTime = function(a,b){ return String(b.created_at||'').localeCompare(String(a.created_at||'')); };
+  const toAnswer = qs.filter(function(r){ return r.status==='open'||r.status==='in_progress'; }).sort(byTime);
+  const answered = qs.filter(function(r){ return r.status==='delivered'; }).sort(byTime);
+  const refunded = qs.filter(function(r){ return r.status==='cancelled'; }).sort(byTime);
+  const dateOf = function(r){ return escHtml(_dayLabel(String(r.created_at||'').slice(0,10))); };
+  const row = function(r, full, hl){
     const txt = String((r.body&&r.body.text)||'').trim() || 'Photo or file';
     const who = escHtml((r.email||'').split('@')[0] || r.email || '');
-    const badge = r.status==='delivered' ? '<span class="aq-ib-badge done">Answered</span>'
-                : r.status==='cancelled' ? '<span class="aq-ib-badge off">Refunded</span>'
-                : '<span class="aq-ib-badge wait">To answer</span>';
-    return '<button class="aq-ib-row" onclick="go({flow:\'question\',req:\''+r.id+'\'})">'
-      + '<div class="aq-ib-main"><div class="aq-ib-q">'+escHtml(txt)+'</div>'
-      + '<div class="aq-ib-meta">'+badge+'<span class="aq-ib-date">'+who+'</span><span class="aq-ib-date">'+escHtml(_dayLabel(String(r.created_at||'').slice(0,10)))+'</span></div></div>'
-      + '<svg class="aq-ib-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg>'
+    return '<button class="aqg-row'+(full?'':' compact')+(hl?(' '+hl):'')+'" onclick="go({flow:\'question\',req:\''+r.id+'\'})">'
+      + '<span class="aqg-q">'+escHtml(txt)+'<span class="aqg-who"> · '+who+'</span></span>'
+      + '<span class="aqg-right"><span class="aqg-when">'+dateOf(r)+'</span>'+AQG_CHEV+'</span>'
       + '</button>';
   };
-  const section = function(title, arr){ return arr.length ? '<div class="aq-ib-sec">'+escHtml(title)+' <span>'+arr.length+'</span></div>'+arr.map(row).join('') : ''; };
+  const grp = function(cls, title, n, rowsHtml){
+    return '<div class="aqg-grp '+cls+'"><div class="aqg-h"><span class="aqg-t">'+escHtml(title)+'</span><span class="aqg-n">'+n+'</span></div><div class="aqg-list">'+rowsHtml+'</div></div>';
+  };
+  let out='';
+  // To answer: all shown in full. Answered: the newest in full (most worth a glance),
+  // the rest condensed. Refunded: condensed. Mirrors the member "Your questions" list.
+  if(toAnswer.length) out += grp('await','To answer',toAnswer.length, toAnswer.map(function(r){ return row(r,true,'hl-gold'); }).join(''));
+  if(answered.length) out += grp('done','Answered',answered.length, answered.map(function(r,i){ return row(r, i===0, i===0?'hl-green':''); }).join(''));
+  if(refunded.length) out += grp('refunded','Refunded',refunded.length, refunded.map(function(r){ return row(r,false); }).join(''));
+  if(!qs.length) out = '<div class="aq-ib-empty"><div class="aq-ib-empty-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></div><div class="aq-ib-empty-t">No questions yet</div><div class="aq-ib-empty-s">When a member asks you a question, it will show up here.</div></div>';
   view.innerHTML = '<div class="aq-flow">'
     + '<button class="aq-x" aria-label="Close" onclick="go({})">'+AQ_X+'</button>'
     + '<div class="aq-inbox"><div class="aq-inbox-in">'
     +   '<div class="aq-eyb">Ask Matt</div>'
     +   '<div class="aq-inbox-head"><h2 class="aq-inbox-title">Questions</h2></div>'
-    +   '<div class="aq-inbox-list">'
-    +     (qs.length ? (section('To answer', toAnswer)+section('Answered', answered)+section('Refunded', refunded))
-                     : '<div class="aq-ib-empty"><div class="aq-ib-empty-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></div><div class="aq-ib-empty-t">No questions yet</div><div class="aq-ib-empty-s">When a member asks you a question, it will show up here.</div></div>')
-    +   '</div>'
+    +   out
     + '</div></div></div>';
 }
 async function renderQuestion(view, reqId, editing){
@@ -3122,7 +3127,7 @@ function renderFeedbackOwnerInbox(view, qs){
   let out='';
   if(toReview.length)  out += grp('await','To review',toReview.length, toReview.map(function(r){ return row(r,true,'hl-gold'); }).join(''));
   if(followups.length) out += grp('await','Follow-ups to reply to',followups.length, followups.map(function(r){ return row(r,true,'hl-gold'); }).join(''));
-  if(done.length)      out += grp('done','Delivered',done.length, done.map(function(r){ return row(r,false); }).join(''));
+  if(done.length)      out += grp('done','Delivered',done.length, done.map(function(r,i){ return row(r, i===0, i===0?'hl-green':''); }).join(''));
   if(refunded.length)  out += grp('refunded','Refunded',refunded.length, refunded.map(function(r){ return row(r,false); }).join(''));
   if(!qs.length) out = '<div class="aq-ib-empty"><div class="aq-ib-empty-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg></div><div class="aq-ib-empty-t">No recordings yet</div><div class="aq-ib-empty-s">When a member sends you a recording for feedback, it will show up here.</div></div>';
   view.innerHTML='<div class="aq-flow fb-green"><button class="aq-x" aria-label="Close" onclick="go({})">'+AQ_X+'</button>'
