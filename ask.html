@@ -983,9 +983,12 @@
   .fr-cancelled{ max-width:46ch; margin:40px auto 0; text-align:center; color:var(--muted); font-size:.95rem; line-height:1.6; }
   /* score: in full view, warm paper, lit — part of the room (soft seam, no hard panel) */
   .fr-score{ grid-area:score; min-width:0; background:#f4efe3; box-shadow:inset 24px 0 40px -34px rgba(0,0,0,.85); display:grid; grid-template-rows:minmax(0,1fr); min-height:0; }
-  .fr-score-wrap{ overflow:auto; padding:0; min-height:0; }
-  .fr-sheet{ width:100%; background:#f4efe3; }
-  .fr-sheet > img{ width:100%; display:block; }
+  /* The score can be any shape: a tall multi-page PDF, a single portrait page, or a
+     wide landscape scan. Fit it to the width; a short one centres in the paper, a
+     tall one aligns to the top and scrolls (safe so the top is never clipped). */
+  .fr-score-wrap{ overflow:auto; padding:0; min-height:0; display:grid; align-content:safe center; }
+  .fr-sheet{ width:100%; box-sizing:border-box; background:#f4efe3; padding:clamp(10px,1.6vw,22px); }
+  .fr-sheet > img{ width:100%; display:block; border-radius:2px; box-shadow:0 1px 5px rgba(0,0,0,.16); }
   .fr-pdf{ background:#f4efe3; }
   .fr-pdf-page{ display:block; width:100%; }
   .fr-pdf-page + .fr-pdf-page{ border-top:1px solid rgba(0,0,0,.08); }
@@ -1578,9 +1581,17 @@ async function render(){
 const _GMEM = 'alex.rivera@example.com', _GMEMN = 'Alex Rivera';
 const _GVID = 'Q39OI9Ut017PIQyectwV201hbkQtetllUxEvidZzyUTPU';   // a real public Mux id, so the video actually plays
 const _GSCORE = { type:'file', mime:'application/pdf', name:'nocturne-in-e-flat.pdf', url:'/assets/gallery/nocturne.pdf' };
+// Dev-only aspect-ratio test scores: a wide landscape scan and a single short page.
+const _gSvgScore = function(w,h,title){
+  const rows=Math.max(2,Math.floor((h-90)/70));
+  let lines=''; for(let i=0;i<rows;i++){ const y=90+i*70; for(let j=0;j<5;j++){ lines+='<line x1="40" x2="'+(w-40)+'" y1="'+(y+j*8)+'" y2="'+(y+j*8)+'" stroke="#333" stroke-width="1.2"/>'; } }
+  return 'data:image/svg+xml;utf8,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="'+w+'" height="'+h+'"><rect width="'+w+'" height="'+h+'" fill="#f6f1e6"/><text x="40" y="54" font-family="Georgia,serif" font-size="24" fill="#2b2b2b">'+title+'</text>'+lines+'</svg>');
+};
+const _GSCORE_LS = { type:'image', name:'score-landscape.png', url:_gSvgScore(1240,560,'Landscape scan') };
+const _GSCORE_1P = { type:'image', name:'score-one-page.png', url:_gSvgScore(620,540,'Single page') };
 function _gTime(d){ return new Date(Date.now() - d*864e5).toISOString(); }
 function _gFbReq(o){
-  o=o||{}; const media=[{ type:'mux', playbackId:_GVID, name:'take-3.mov' }]; if(o.score) media.push(_GSCORE);
+  o=o||{}; const media=[{ type:'mux', playbackId:_GVID, name:'take-3.mov' }]; if(o.score) media.push(o.scoreObj||_GSCORE);
   const r={ id:o.id, kind:'feedback', email:_GMEM, cost:1000, created_at:_gTime(o.ago==null?3:o.ago), status:o.status||'open',
     body:{ piece:o.piece||'Chopin Nocturne Op.9 No.2', note:o.note||'The run into bar 20 keeps tripping me up and my left hand feels tense. What should I change?', media:media } };
   if(o.resp){ r.response=o.resp; r.delivered_at=_gTime(o.delivered==null?1:o.delivered); }
@@ -1618,7 +1629,7 @@ const _GGROUPS = [
   { g:'The hub', items:[['hub-empty','Hub · no requests yet'],['hub-one','Hub · one waiting'],['hub-member','Hub · a few requests'],['hub-replied','Hub · reply ready'],['hub-refunded','Hub · includes a refund'],['hub-many','Hub · many (view more)'],['hub-owner','Hub (you, owner)']] },
   { g:'Private question · member', items:[['q-compose','Composer (empty)'],['q-shortfall','Not enough credits'],['q-inbox','Your questions (list)'],['q-inbox-many','Your questions · many'],['q-waiting','Waiting for a reply'],['q-answered','Answered'],['q-followup','Answered + follow-up'],['q-answered-closed','Answered, window closed'],['q-refunded','Refunded']] },
   { g:'Private question · you (owner)', items:[['q-owner-queue','Question queue'],['q-owner-open','Open question (reply)'],['q-owner-done','One you answered']] },
-  { g:'Feedback · member', items:[['f-compose','Composer (empty)'],['f-shortfall','Not enough credits'],['f-inbox','Your recordings (list)'],['f-inbox-many','Your recordings · many'],['f-waiting-score','Waiting · with score'],['f-waiting-noscore','Waiting · no score'],['f-longhist','Waiting · long history'],['f-delivered-score','Delivered · with score'],['f-delivered-noscore','Delivered · no score'],['f-followup','Delivered + follow-up'],['f-refunded','Refunded']] },
+  { g:'Feedback · member', items:[['f-compose','Composer (empty)'],['f-shortfall','Not enough credits'],['f-inbox','Your recordings (list)'],['f-inbox-many','Your recordings · many'],['f-waiting-score','Waiting · with score'],['f-waiting-noscore','Waiting · no score'],['f-longhist','Waiting · long history'],['f-delivered-score','Delivered · with score'],['f-delivered-landscape','Delivered · landscape score'],['f-delivered-1page','Delivered · single-page score'],['f-delivered-noscore','Delivered · no score'],['f-followup','Delivered + follow-up'],['f-refunded','Refunded']] },
   { g:'Feedback · you (owner)', items:[['f-owner-queue','Feedback queue'],['f-owner-editor-score','Editor · with score'],['f-owner-editor-noscore','Editor · no score'],['f-owner-done','One you delivered']] }
 ];
 function _gData(id){
@@ -1689,6 +1700,8 @@ function _gData(id){
       return Object.assign({},MEM,{ balance:5000, flow:'feedback', req:'f1', requests:reqs, ctx:_gLongCtx() });
     }
     case 'f-delivered-score':   return Object.assign({},MEM,{ balance:5000, flow:'feedback', req:'f2', requests:[_gFbReq({id:'f2',status:'delivered',resp:FBRESP,score:true,ago:3,delivered:0.3})] });
+    case 'f-delivered-landscape':return Object.assign({},MEM,{ balance:5000, flow:'feedback', req:'f2', requests:[_gFbReq({id:'f2',status:'delivered',resp:FBRESP,score:true,scoreObj:_GSCORE_LS,ago:3,delivered:0.3})] });
+    case 'f-delivered-1page':   return Object.assign({},MEM,{ balance:5000, flow:'feedback', req:'f2', requests:[_gFbReq({id:'f2',status:'delivered',resp:FBRESP,score:true,scoreObj:_GSCORE_1P,ago:3,delivered:0.3})] });
     case 'f-delivered-noscore': return Object.assign({},MEM,{ balance:5000, flow:'feedback', req:'f2', requests:[_gFbReq({id:'f2',status:'delivered',resp:FBRESP,score:false,ago:3,delivered:0.3})] });
     case 'f-followup':        return Object.assign({},MEM,{ balance:5000, flow:'feedback', req:'f2', requests:[_gFbReq({id:'f2',status:'delivered',resp:FBRESP,score:true,ago:5,delivered:3,messages:FUP})] });
     case 'f-refunded':        return Object.assign({},MEM,{ balance:5000, flow:'feedback', req:'f3', requests:[_gFbReq({id:'f3',status:'cancelled',ago:6})] });
