@@ -32861,7 +32861,7 @@ function generatePracticeReport() {
     }
   }
 
-  // Category bars (sorted by time desc)
+  // Category + repertoire data (sorted by time desc) — drawn natively below.
   const catEntries  = Object.entries(catMins).sort((a, b) => b[1] - a[1]);
   const maxCatMins  = catEntries[0]?.[1] || 1;
   /* the same colours the app gives these areas, on the same keys */
@@ -32869,43 +32869,11 @@ function generatePracticeReport() {
                         sightreading:"#10b981", eartraining:"#ec4899", improvisation:"#f97316",
                         other:"#94a3b8" };
 
-  const catBars = catEntries.map(([type, mins]) => {
-    const pct   = Math.round((mins / maxCatMins) * 100);
-    const color = catColors[type] || "#94a3b8";
-    const label = typeLabelFull[type] || type;
-    return `<div class="bar-item">
-      <div class="bar-meta"><span class="bar-label">${escHtml(label)}</span><span class="bar-time">${fmtMins(Math.round(mins))}</span></div>
-      <div class="bar-track"><div class="bar-fill" style="width:${pct}%;background:${color}"></div></div>
-    </div>`;
-  }).join("") || '<div style="color:#bbb;font-size:9pt">No data</div>';
-
   // Top pieces (max 8)
   const topPieces = Object.entries(pieceMins)
     .sort((a, b) => b[1] - a[1])
     .slice(0, 8);
   const maxPieceMins = topPieces[0]?.[1] || 1;
-
-  const pieceRows = topPieces.map(([name, mins]) => {
-    const pct = Math.round((mins / maxPieceMins) * 100);
-    return `<div class="bar-item">
-      <div class="bar-meta"><span class="bar-label">${escHtml(name)}</span><span class="bar-time">${fmtMins(Math.round(mins))}</span></div>
-      <div class="bar-track"><div class="bar-fill" style="width:${pct}%;background:#6366f1"></div></div>
-    </div>`;
-  }).join("") || '<div style="color:#bbb;font-size:9pt">No pieces logged</div>';
-
-  // Top techniques (max 8)
-  const topTechs = Object.entries(techMins)
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, 8);
-  const maxTechMins = topTechs[0]?.[1] || 1;
-
-  const techRows = topTechs.map(([name, mins]) => {
-    const pct = Math.round((mins / maxTechMins) * 100);
-    return `<div class="bar-item">
-      <div class="bar-meta"><span class="bar-label">${escHtml(name)}</span><span class="bar-time">${fmtMins(Math.round(mins))}</span></div>
-      <div class="bar-track"><div class="bar-fill" style="width:${pct}%;background:#f59e0b"></div></div>
-    </div>`;
-  }).join("") || '<div style="color:#bbb;font-size:9pt">No techniques logged</div>';
 
   // ── Helpers ─────────────────────────────────────────────────────
   function fmtDate(ds) {
@@ -32930,13 +32898,15 @@ function generatePracticeReport() {
      what it came to, and everything done in it.
      Nothing about how sessions are stored changes. The items are the same
      items; they are gathered under the day they belong to. */
+  // Group sessions by day, newest first, into structured rows the native
+  // PDF renderer can lay out directly.
   const _byDay = {};
   sessions.forEach(s2 => { const k = s2.session_date || "";
     (_byDay[k] = _byDay[k] || []).push(s2); });
-  const dayRows = Object.keys(_byDay).sort((a, b) => b.localeCompare(a)).map(dk => {
+  const days = Object.keys(_byDay).sort((a, b) => b.localeCompare(a)).map(dk => {
     const list = _byDay[dk];
     const dayMins = list.reduce((a, x) => a + (x.duration_minutes || 0), 0);
-    let rows = "";
+    const entries = [];
     list.forEach(sess => {
       /* a holistic course lesson is stored as one item per roadmap track;
          merge the run back into the single lesson it was */
@@ -32947,349 +32917,222 @@ function generatePracticeReport() {
         if (k && _li[k] !== undefined) { const t = _merged[_li[k]]; t.duration_minutes = (t.duration_minutes || 0) + (it.duration_minutes || 0); }
         else { if (k) _li[k] = _merged.length; _merged.push({ ...it }); }
       }
-      /* A COURSE LESSON IS NOT A PIECE. The beginner course stores its lessons
-         as items of type "piece" so they credit the Repertoire track on the
-         roadmap, which is right for the roadmap and wrong for a list a teacher
-         reads: "Piece - Bar 1" and "Piece - Introduction" are lessons, not
-         repertoire. The type column says what the thing actually was. */
       const _isLesson = sess.source === "app-lesson";
       const _isQuick  = sess.source === "quick";
-      rows += _merged.map(item => {
+      _merged.forEach(item => {
         const type = _isLesson ? "Course lesson"
                    : _isQuick ? "Quick log"
                    : (typeLabel[item.item_type] || item.item_type || "Other");
-        // Technique: label holds the scale names; piece_label holds an optional linked book
-        // Other types: piece_label is the primary name, label is secondary
         let label, bookSub = "";
         if (item.item_type === "technique" || item.item_type === "theory" || item.item_type === "sightreading") {
           label = item.label || type;
-          if (item.piece_label) bookSub = `<div class="item-book-sub">${escHtml(item.piece_label)}</div>`;
+          if (item.piece_label) bookSub = item.piece_label;
         } else {
           label = item.piece_label || item.label || type;
         }
-        const dur   = item.duration_minutes ? ` <span class="item-dur">${fmtMins(item.duration_minutes)}</span>` : "";
-        const iNote = (notes && item.notes) ? `<div class="item-note">${escHtml(item.notes)}</div>` : "";
-        return `<div class="item-row"><span class="item-type">${escHtml(type)}</span><span class="item-name">${escHtml(label)}</span>${dur}</div>${bookSub}${iNote}`;
-      }).join("");
+        entries.push({ kind: "item", type, name: label, bookSub,
+          durMins: item.duration_minutes || 0,
+          note: (notes && item.notes) ? item.notes : "" });
+      });
       /* a session with nothing in it still happened */
-      if (!_merged.length) rows += `<div class="item-row"><span class="item-type">Practice</span><span class="item-name">Session</span> <span class="item-dur">${fmtMins(sess.duration_minutes)}</span></div>`;
-      /* A NOTE BELONGS UNDER WHAT IT IS ABOUT. Grouping the day's items meant
-         gathering the day's notes too, so four lessons' worth of text ended up
-         stacked at the foot of the day with nothing to say which line went
-         with which. Each note follows the rows of the sitting that carried it.
-         A course lesson's own note is skipped: it reads "Course lesson: Bar 1"
-         and the row above it already says exactly that. */
-      if (notes && sess.notes && !_isLesson) {
-        rows += `<div class="sess-note">"${escHtml(sess.notes)}"</div>`;
-      }
+      if (!_merged.length) entries.push({ kind: "item", type: "Practice", name: "Session", bookSub: "", durMins: sess.duration_minutes || 0, note: "" });
+      /* a session note follows the rows of the sitting that carried it; a
+         course lesson's own note just repeats the row above it, so skip it */
+      if (notes && sess.notes && !_isLesson) entries.push({ kind: "note", text: sess.notes });
     });
-    const dayNotes = "";
-    return `
-      <div class="sess-card">
-        <div class="sess-head">
-          <div class="sess-date">${fmtDate(dk)}</div>
-          <div class="sess-dur">${fmtMins(dayMins)}</div>
-        </div>
-        <div class="sess-items">${rows || '<span class="no-items">No items recorded</span>'}</div>
-        ${dayNotes}
-      </div>`;
-  }).join("");
+    return { date: dk, dayMins, entries };
+  });
 
-  const emptyMsg = totalSessions === 0
-    ? `<div style="text-align:center;padding:48px 0;color:#999;font-size:0.9rem">No sessions found for this date range.</div>` : "";
+  /* ── NATIVE PDF, NOT A SCREENSHOT ─────────────────────────────────────
+     The report used to be rendered to a single html2canvas image and sliced
+     into pages. That image blanked out the moment it passed the browser's
+     canvas-size cap — which a few weeks of daily logs is enough to do, and
+     Safari's cap is far lower than Chrome's — so the download arrived as
+     blank pages (reported by a member, 23 Nov). This draws the PDF directly
+     with jsPDF text and rectangles: selectable, searchable, a few KB, and
+     with no canvas it cannot blank out at any length of history. */
+  const genBtns = [...document.querySelectorAll('.report-gen-btn')];
+  const _genHTML = genBtns.map(b => b.innerHTML);
+  genBtns.forEach(b => { b.disabled = true; b.textContent = "Generating…"; });
 
-  // ── HTML ────────────────────────────────────────────────────────
-  const html = `<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="UTF-8">
-<title>Practice Report — ${escHtml(studentName)}</title>
-<style>
-  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap');
-  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-  body { font-family: 'Inter', system-ui, sans-serif; color: #1a1a1a; background: #f7f7f9; font-size: 10pt; line-height: 1.5; }
-  .page { max-width: 740px; margin: 0 auto; background: #f7f7f9; }
-
-  /* ── Header ─────────────────────────────────────────────────── */
-  .report-header {
-    background: #18181b;
-    color: #fff;
-    padding: 28px 36px 24px;
-    display: flex;
-    align-items: flex-end;
-    justify-content: space-between;
-    gap: 16px;
-  }
-  .report-brand {
-    font-size: 8pt; font-weight: 700; letter-spacing: .15em;
-    text-transform: uppercase; color: #f5c518; margin-bottom: 6px;
-  }
-  .report-title { font-size: 26pt; font-weight: 800; color: #fff; line-height: 1; }
-  .report-meta  { text-align: right; }
-  .report-meta .student { font-size: 11pt; font-weight: 600; color: #fff; }
-  .report-meta .range   { font-size: 9pt; color: #888; margin-top: 4px; }
-
-  /* ── Summary stats ──────────────────────────────────────────── */
-  .summary {
-    display: grid; grid-template-columns: repeat(5, 1fr);
-    gap: 2px; background: #e0e0e8; margin-bottom: 2px;
-  }
-  .stat-box { background: #fff; padding: 14px 16px; }
-  .stat-box:first-child { border-left: 4px solid #f5c518; }
-  .stat-val   { font-size: 15pt; font-weight: 800; color: #18181b; }
-  .stat-label { font-size: 6.5pt; font-weight: 600; text-transform: uppercase; letter-spacing: .1em; color: #aaa; margin-top: 3px; }
-
-  /* ── Insights ───────────────────────────────────────────────── */
-  .insights { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; margin-bottom: 2px; }
-  .insight-card { background: #fff; padding: 16px 18px; }
-  .insight-title {
-    font-size: 7pt; font-weight: 700; text-transform: uppercase;
-    letter-spacing: .12em; color: #aaa; margin-bottom: 14px;
-    padding-bottom: 8px; border-bottom: 1px solid #f0f0f0;
-  }
-  /* Stacked bar items — label + time on one line, bar below */
-  .bar-item   { margin-bottom: 10px; }
-  .bar-item:last-child { margin-bottom: 0; }
-  .bar-meta   { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 4px; }
-  .bar-label  { font-size: 8.5pt; color: #333; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 80%; }
-  .bar-time   { font-size: 8pt; color: #999; white-space: nowrap; margin-left: 6px; flex-shrink: 0; }
-  .bar-track  { height: 6px; background: #f0f0f0; border-radius: 3px; overflow: hidden; }
-  .bar-fill   { height: 100%; border-radius: 3px; }
-
-  /* ── Section heading ────────────────────────────────────────── */
-  .section-wrap { background: #fff; padding: 10px 18px 0; margin-bottom: 2px; }
-  .section-heading {
-    font-size: 7pt; font-weight: 700; text-transform: uppercase;
-    letter-spacing: .12em; color: #aaa;
-    padding-bottom: 8px; border-bottom: 1px solid #f0f0f0;
-  }
-
-  /* ── Session cards ──────────────────────────────────────────── */
-  .sess-card {
-    background: #fff; padding: 13px 18px; margin-bottom: 2px;
-    break-inside: avoid; page-break-inside: avoid;
-    border-left: 3px solid transparent;
-  }
-  .sess-card:nth-child(odd)  { border-left-color: #6366f1; }
-  .sess-card:nth-child(even) { border-left-color: #f5c518; }
-  .sess-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; padding-bottom: 7px; border-bottom: 1px solid #f5f5f5; }
-  .sess-date { font-weight: 700; font-size: 10pt; color: #18181b; }
-  .sess-dur  { font-size: 8pt; font-weight: 600; color: #6366f1; background: #eef2ff; padding: 2px 9px; border-radius: 20px; }
-  .item-row  { display: flex; align-items: baseline; gap: 8px; padding: 2.5px 0; font-size: 9pt; }
-  .item-type { font-size: 6.5pt; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: #ccc; min-width: 76px; }
-  .item-name { color: #1a1a1a; flex: 1; }
-  .item-dur  { font-size: 8pt; color: #bbb; white-space: nowrap; }
-  .item-note     { margin-left: 84px; font-size: 8pt; color: #888; font-style: italic; padding: 1px 0 3px; }
-  .item-book-sub { margin-left: 84px; font-size: 8pt; color: #aaa; padding: 1px 0 2px; }
-  .sess-note { margin-top: 8px; padding-top: 7px; border-top: 1px solid #f5f5f5; font-size: 8.5pt; color: #666; font-style: italic; }
-  .no-items  { font-size: 8.5pt; color: #ccc; }
-
-  /* ── Footer ─────────────────────────────────────────────────── */
-  .report-footer {
-    background: #18181b; color: #555; padding: 14px 36px;
-    display: flex; justify-content: space-between; align-items: center;
-    margin-top: 2px;
-  }
-  .footer-brand { font-size: 7.5pt; color: #f5c518; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
-  .footer-note  { font-size: 7.5pt; color: #444; }
-
-  .dl-bar {
-    position: sticky; top: 0; z-index: 100;
-    background: #18181b; padding: 14px 36px;
-    display: flex; align-items: center; justify-content: space-between; gap: 16px;
-  }
-  .dl-bar span { font-size: 11pt; color: #666; }
-  #dl-btn {
-    font-family: inherit; font-size: 12pt; font-weight: 600;
-    background: #f5c518; color: #18181b; border: none;
-    padding: 10px 22px; border-radius: 8px; cursor: pointer;
-    display: flex; align-items: center; gap: 7px; white-space: nowrap;
-  }
-  #dl-btn:hover { opacity: 0.9; }
-  #dl-btn:disabled { opacity: 0.6; cursor: wait; }
-
-  @media print {
-    .dl-bar { display: none; }
-    body { -webkit-print-color-adjust: exact; print-color-adjust: exact; background: #f7f7f9; }
-  }
-</style>
-</head>
-<body>
-
-<div class="dl-bar">
-  <span>Preview — scroll to review, then download</span>
-  <button id="dl-btn" onclick="downloadPDF()">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" width="13" height="13"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-    Download PDF
-  </button>
-</div>
-
-<div class="page">
-
-  <div class="report-header">
-    <div>
-      <div class="report-brand">The Practice Room</div>
-      <div class="report-title">Practice Report</div>
-    </div>
-    <div class="report-meta">
-      <div class="student">${escHtml(studentName)}</div>
-      <div class="range">${fmtDate(from)} – ${fmtDate(to)}</div>
-    </div>
-  </div>
-
-  <div class="summary">
-    <div class="stat-box"><div class="stat-val">${totalSessions}</div><div class="stat-label">Sessions</div></div>
-    <div class="stat-box"><div class="stat-val">${fmtMins(totalMins)}</div><div class="stat-label">Total time</div></div>
-    <div class="stat-box"><div class="stat-val">${uniqueDays}</div><div class="stat-label">Days practiced</div></div>
-    <div class="stat-box"><div class="stat-val">${fmtMins(avgMins)}</div><div class="stat-label">Avg session</div></div>
-    <div class="stat-box"><div class="stat-val">${fmtMins(longestMins)}</div><div class="stat-label">Longest</div></div>
-  </div>
-
-  ${totalSessions > 0 ? `
-  <div class="insights">
-    <div class="insight-card">
-      <div class="insight-title">Time by category</div>
-      ${catBars}
-    </div>
-    <div class="insight-card">
-      <div class="insight-title">Top repertoire</div>
-      ${pieceRows}
-    </div>
-  </div>
-  ` : ""}
-
-  ${totalSessions > 0 ? `<div class="section-wrap"><div class="section-heading">Session detail</div></div>` : ""}
-  ${emptyMsg}
-  ${dayRows}
-
-  <div class="report-footer">
-    <span class="footer-brand">The Practice Room</span>
-    <span class="footer-note">Generated ${new Date().toLocaleDateString("en-AU", {day:"numeric",month:"long",year:"numeric"})}</span>
-  </div>
-
-</div>
-<script>
-function loadScript(src) {
+  function loadScript(src) {
     return new Promise((resolve, reject) => {
-      const s = document.createElement('script');
-      s.src = src; s.onload = resolve; s.onerror = reject;
-      document.head.appendChild(s);
+      if ([...document.scripts].some(x => x.src === src)) return resolve();
+      const el = document.createElement('script');
+      el.src = src; el.onload = resolve; el.onerror = reject;
+      document.head.appendChild(el);
     });
   }
 
-  // Return the top of el relative to ancestor, in CSS px.
-  // Uses getBoundingClientRect so it works regardless of positioning context.
-  function relativeTop(el, ancestor) {
-    return el.getBoundingClientRect().top - ancestor.getBoundingClientRect().top;
-  }
+  (async () => {
+    try {
+      await loadScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js');
+      const { jsPDF } = window.jspdf;
+      const pdf = new jsPDF({ orientation: 'portrait', unit: 'pt', format: 'a4' });
 
-  async function downloadPDF() {
-    const btn = document.getElementById('dl-btn');
-    btn.textContent = 'Generating…'; btn.disabled = true;
+      const PW = pdf.internal.pageSize.getWidth();
+      const PH = pdf.internal.pageSize.getHeight();
+      const M  = 40, CW = PW - M * 2, FOOT = 34;
+      let y = 0;
 
-    await loadScript('https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js');
-    await loadScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js');
+      const hex = h => { h = h.replace('#',''); return [parseInt(h.slice(0,2),16), parseInt(h.slice(2,4),16), parseInt(h.slice(4,6),16)]; };
+      const INK = [26,26,26], GREY = [140,140,150], FAINT = [190,190,195];
+      const DARK = [24,24,27], GOLD = [245,197,24], INDIGO = [99,102,241];
 
-    const page = document.querySelector('.page');
-    const SCALE = 3;
-
-    // Scroll to top so getBoundingClientRect values are consistent
-    window.scrollTo(0, 0);
-    await new Promise(r => setTimeout(r, 50)); // let scroll settle
-
-    // Render the full page at 3× resolution
-    const fullCanvas = await html2canvas(page, {
-      scale: SCALE, useCORS: true,
-      backgroundColor: '#f7f7f9',
-      windowWidth: page.scrollWidth,
-      scrollX: 0, scrollY: 0
-    });
-
-    const { jsPDF } = window.jspdf;
-    const pdf  = new jsPDF({ orientation: 'portrait', unit: 'pt', format: 'a4' });
-    const pdfW = pdf.internal.pageSize.getWidth();   // 595.28 pt  — FIXED
-    const pdfH = pdf.internal.pageSize.getHeight();  // 841.89 pt  — FIXED
-    const pxPerPt = fullCanvas.width / pdfW;         // canvas px per PDF point
-
-    // ── Identify section boundaries in canvas px ──────────────────
-    // We are willing to break the page before any of these elements.
-    const breakableSels = '.sess-card, .report-footer, .insights, .section-wrap';
-    const breakPx = new Set([0, fullCanvas.height]);
-    document.querySelectorAll(breakableSels).forEach(el => {
-      breakPx.add(Math.round(relativeTop(el, page) * SCALE));
-    });
-    const boundaries = [...breakPx].sort((a, b) => a - b);
-
-    // Sections: consecutive pairs of boundaries
-    const sections = [];
-    for (let i = 0; i < boundaries.length - 1; i++) {
-      const s = boundaries[i], e = boundaries[i + 1];
-      if (e > s) sections.push({ s, e });
-    }
-
-    // ── Place sections onto fixed A4 pages ────────────────────────
-    // Rule: if a section won't fit on the remaining space of the current
-    // page, push it to the top of a fresh page. Pages are always pdfH tall;
-    // unused space at the bottom is filled with the background colour.
-    let cursorPt  = 0; // current Y on the current PDF page (pt)
-    let firstPage = true;
-
-    for (const { s, e } of sections) {
-      const sectionPxH = e - s;
-      const sectionPtH = sectionPxH / pxPerPt;
-
-      // Does this section fit in the remaining space on this page?
-      const fits = cursorPt === 0 || (cursorPt + sectionPtH <= pdfH);
-
-      if (!fits) {
-        // Fill the leftover space on the current page with background
-        pdf.setFillColor(247, 247, 249);
-        pdf.rect(0, cursorPt, pdfW, pdfH - cursorPt, 'F');
-        pdf.addPage();
-        cursorPt  = 0;
-        firstPage = false;
-      } else if (!firstPage && cursorPt === 0) {
-        // Already on a fresh page — nothing to do
+      function ensure(h) { if (y + h > PH - FOOT) { pdf.addPage(); y = M; return true; } return false; }
+      function trunc(text, size, maxW) {
+        pdf.setFontSize(size);
+        if (pdf.getTextWidth(text) <= maxW) return text;
+        let t = text;
+        while (t.length > 1 && pdf.getTextWidth(t + '…') > maxW) t = t.slice(0, -1);
+        return t + '…';
       }
 
-      // Extract this section from the master canvas
-      const tmp = document.createElement('canvas');
-      tmp.width  = fullCanvas.width;
-      tmp.height = Math.ceil(sectionPxH);
-      tmp.getContext('2d').drawImage(fullCanvas, 0, -s);
+      // ── Header band ───────────────────────────────────────────────
+      pdf.setFillColor(DARK[0],DARK[1],DARK[2]); pdf.rect(0, 0, PW, 92, 'F');
+      pdf.setFont('helvetica','bold');
+      pdf.setTextColor(GOLD[0],GOLD[1],GOLD[2]); pdf.setFontSize(8); pdf.setCharSpace(1.5);
+      pdf.text('THE PRACTICE ROOM', M, 34); pdf.setCharSpace(0);
+      pdf.setTextColor(255,255,255); pdf.setFontSize(24);
+      pdf.text('Practice Report', M, 62);
+      pdf.setFontSize(11);
+      pdf.text(trunc(studentName, 11, CW/2), PW - M, 40, { align: 'right' });
+      pdf.setFont('helvetica','normal'); pdf.setFontSize(9); pdf.setTextColor(150,150,155);
+      pdf.text(fmtDate(from) + ' – ' + fmtDate(to), PW - M, 57, { align: 'right' });
+      y = 118;
 
-      pdf.addImage(tmp.toDataURL('image/jpeg', 0.99), 'JPEG',
-                   0, cursorPt, pdfW, sectionPtH);
+      if (totalSessions === 0) {
+        pdf.setFont('helvetica','normal'); pdf.setFontSize(11); pdf.setTextColor(GREY[0],GREY[1],GREY[2]);
+        pdf.text('No sessions found for this date range.', PW/2, y + 50, { align: 'center' });
+      } else {
+        // ── Summary stats ───────────────────────────────────────────
+        const stats = [
+          [String(totalSessions), 'SESSIONS'],
+          [fmtMins(totalMins), 'TOTAL TIME'],
+          [String(uniqueDays), 'DAYS PRACTISED'],
+          [fmtMins(avgMins), 'AVG SESSION'],
+          [fmtMins(longestMins), 'LONGEST'],
+        ];
+        const colW = CW / stats.length;
+        pdf.setFillColor(GOLD[0],GOLD[1],GOLD[2]); pdf.rect(M, y - 10, 3, 28, 'F');
+        stats.forEach((st, i) => {
+          const cx = M + i * colW + (i === 0 ? 9 : 2);
+          pdf.setFont('helvetica','bold'); pdf.setFontSize(15); pdf.setTextColor(DARK[0],DARK[1],DARK[2]);
+          pdf.text(st[0], cx, y + 3);
+          pdf.setFont('helvetica','bold'); pdf.setFontSize(6.5); pdf.setTextColor(FAINT[0],FAINT[1],FAINT[2]); pdf.setCharSpace(0.5);
+          pdf.text(st[1], cx, y + 15); pdf.setCharSpace(0);
+        });
+        y += 34;
+        pdf.setDrawColor(230,230,235); pdf.setLineWidth(0.5); pdf.line(M, y, M + CW, y);
+        y += 22;
 
-      cursorPt += sectionPtH;
-      firstPage = false;
+        // ── Insights: two columns of bars ───────────────────────────
+        const gap = 24, colBarW = (CW - gap) / 2;
+        function drawBars(x0, title, entries, colorFor, maxV, emptyTxt) {
+          let yy = y;
+          pdf.setFont('helvetica','bold'); pdf.setFontSize(7); pdf.setTextColor(FAINT[0],FAINT[1],FAINT[2]); pdf.setCharSpace(0.8);
+          pdf.text(title.toUpperCase(), x0, yy); pdf.setCharSpace(0);
+          pdf.setDrawColor(240,240,242); pdf.setLineWidth(0.5); pdf.line(x0, yy + 5, x0 + colBarW, yy + 5);
+          yy += 20;
+          if (!entries.length) {
+            pdf.setFont('helvetica','normal'); pdf.setFontSize(9); pdf.setTextColor(FAINT[0],FAINT[1],FAINT[2]);
+            pdf.text(emptyTxt, x0, yy); return yy + 6;
+          }
+          entries.forEach(([key, mins]) => {
+            const label = (typeLabelFull[key] || key);
+            pdf.setFont('helvetica','normal'); pdf.setFontSize(8.5); pdf.setTextColor(60,60,65);
+            pdf.text(trunc(String(label), 8.5, colBarW - 66), x0, yy);
+            pdf.setFontSize(8); pdf.setTextColor(GREY[0],GREY[1],GREY[2]);
+            pdf.text(fmtMins(Math.round(mins)), x0 + colBarW, yy, { align: 'right' });
+            const ty = yy + 4;
+            pdf.setFillColor(240,240,240); pdf.rect(x0, ty, colBarW, 4, 'F');
+            const c = hex(colorFor(key)); const pct = Math.max(0.03, mins / maxV);
+            pdf.setFillColor(c[0],c[1],c[2]); pdf.rect(x0, ty, colBarW * pct, 4, 'F');
+            yy += 17;
+          });
+          return yy;
+        }
+        const yA = drawBars(M, 'Time by category', catEntries, k => catColors[k] || '#94a3b8', maxCatMins, 'No data');
+        const yB = drawBars(M + colBarW + gap, 'Top repertoire', topPieces, () => '#6366f1', maxPieceMins, 'No pieces logged');
+        y = Math.max(yA, yB) + 16;
+
+        // ── Session detail ──────────────────────────────────────────
+        ensure(40);
+        pdf.setFont('helvetica','bold'); pdf.setFontSize(7); pdf.setTextColor(FAINT[0],FAINT[1],FAINT[2]); pdf.setCharSpace(0.8);
+        pdf.text('SESSION DETAIL', M, y); pdf.setCharSpace(0);
+        pdf.setDrawColor(230,230,235); pdf.setLineWidth(0.5); pdf.line(M, y + 5, M + CW, y + 5);
+        y += 22;
+
+        const NAME_X = M + 86, NAME_W = CW - 86 - 52, DUR_X = M + CW;
+        days.forEach((day, di) => {
+          ensure(42);
+          pdf.setFont('helvetica','bold'); pdf.setFontSize(10); pdf.setTextColor(DARK[0],DARK[1],DARK[2]);
+          pdf.text(fmtDate(day.date), M, y);
+          pdf.setFont('helvetica','bold'); pdf.setFontSize(8); pdf.setTextColor(INDIGO[0],INDIGO[1],INDIGO[2]);
+          pdf.text(fmtMins(day.dayMins), M + CW, y, { align: 'right' });
+          y += 7;
+          pdf.setDrawColor(240,240,242); pdf.setLineWidth(0.5); pdf.line(M, y, M + CW, y);
+          y += 14;
+
+          day.entries.forEach(en => {
+            if (en.kind === 'note') {
+              pdf.setFont('helvetica','italic'); pdf.setFontSize(8.5);
+              const lines = pdf.splitTextToSize('“' + en.text + '”', CW - 8);
+              pdf.setTextColor(110,110,115);
+              lines.forEach(ln => { ensure(12); pdf.text(ln, M + 4, y); y += 11; });
+              y += 4; return;
+            }
+            pdf.setFont('helvetica','normal'); pdf.setFontSize(9);
+            const nameLines = pdf.splitTextToSize(en.name || '', NAME_W);
+            pdf.setFontSize(8);
+            const subLines  = en.bookSub ? pdf.splitTextToSize(en.bookSub, NAME_W) : [];
+            const noteLines = en.note ? pdf.splitTextToSize(en.note, NAME_W) : [];
+            const rowH = nameLines.length * 11 + subLines.length * 10 + noteLines.length * 10 + 3;
+            ensure(rowH);
+            pdf.setFont('helvetica','bold'); pdf.setFontSize(6.5); pdf.setTextColor(FAINT[0],FAINT[1],FAINT[2]); pdf.setCharSpace(0.4);
+            pdf.text(trunc((en.type || '').toUpperCase(), 6.5, 80), M, y); pdf.setCharSpace(0);
+            if (en.durMins) { pdf.setFont('helvetica','normal'); pdf.setFontSize(8); pdf.setTextColor(FAINT[0],FAINT[1],FAINT[2]); pdf.text(fmtMins(en.durMins), DUR_X, y, { align: 'right' }); }
+            pdf.setFont('helvetica','normal'); pdf.setFontSize(9); pdf.setTextColor(INK[0],INK[1],INK[2]);
+            let yrow = y;
+            nameLines.forEach(ln => { pdf.text(ln, NAME_X, yrow); yrow += 11; });
+            subLines.forEach(ln => { pdf.setFont('helvetica','normal'); pdf.setFontSize(8); pdf.setTextColor(FAINT[0],FAINT[1],FAINT[2]); pdf.text(ln, NAME_X, yrow); yrow += 10; });
+            noteLines.forEach(ln => { pdf.setFont('helvetica','italic'); pdf.setFontSize(8); pdf.setTextColor(150,150,152); pdf.text(ln, NAME_X, yrow); yrow += 10; });
+            y = yrow + 3;
+          });
+          y += 12;
+        });
+      }
+
+      // ── Footers: page X of Y + generated date ──────────────────────
+      const gen = new Date().toLocaleDateString('en-AU', { day:'numeric', month:'long', year:'numeric' });
+      const pages = pdf.getNumberOfPages();
+      for (let p = 1; p <= pages; p++) {
+        pdf.setPage(p);
+        pdf.setFont('helvetica','normal'); pdf.setFontSize(7.5); pdf.setTextColor(FAINT[0],FAINT[1],FAINT[2]);
+        pdf.text('The Practice Room', M, PH - 18);
+        pdf.text('Page ' + p + ' of ' + pages, PW / 2, PH - 18, { align: 'center' });
+        pdf.text('Generated ' + gen, PW - M, PH - 18, { align: 'right' });
+      }
+
+      const safeName = (studentName || 'Report').replace(/[^a-z0-9 ]/gi, '-').trim() || 'Report';
+      const fname = 'Practice Report - ' + safeName + '.pdf';
+      // Open in a new tab (the browser's PDF viewer offers download + print);
+      // fall back to a direct save if the tab is blocked.
+      try {
+        const url = pdf.output('bloburl');
+        const w = window.open(url, '_blank');
+        if (!w) pdf.save(fname);
+      } catch (_) { pdf.save(fname); }
+
+      const drawer = document.getElementById("report-drawer");
+      if (drawer) drawer.style.display = "none";
+    } catch (err) {
+      console.error('Practice report PDF failed', err);
+      alert('Sorry, the report could not be generated. Please try again.');
+    } finally {
+      genBtns.forEach((b, i) => { b.disabled = false; b.innerHTML = _genHTML[i]; });
     }
-
-    // Fill any leftover space on the final page
-    if (cursorPt < pdfH) {
-      pdf.setFillColor(247, 247, 249);
-      pdf.rect(0, cursorPt, pdfW, pdfH - cursorPt, 'F');
-    }
-
-    const safeName = document.title.replace('Practice Report — ', '').replace(/[^a-z0-9 ]/gi, '-');
-    pdf.save('Practice Report - ' + safeName + '.pdf');
-    btn.textContent = 'Downloaded ✓'; btn.style.background = '#16a34a'; btn.style.color = '#fff';
-    setTimeout(() => { btn.textContent = 'Download PDF'; btn.disabled = false; btn.style.background = ''; btn.style.color = ''; }, 3000);
-  }
-<\/script>
-</body>
-</html>`;
-
-  // Use a Blob URL so viewport meta and all CSS are applied correctly
-  const blob = new Blob([html], { type: "text/html" });
-  const url  = URL.createObjectURL(blob);
-  const win  = window.open(url, "_blank");
-  if (!win) { alert("Please allow pop-ups to generate the report."); URL.revokeObjectURL(url); return; }
-  // Clean up the blob URL after the window has loaded
-  setTimeout(() => URL.revokeObjectURL(url), 10000);
-  // Collapse the drawer
-  const drawer = document.getElementById("report-drawer");
-  if (drawer) drawer.style.display = "none";
+  })();
 }
 // ─────────────────────────────────────────────────────────────────
 
