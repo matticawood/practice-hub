@@ -1416,7 +1416,7 @@
       display: inline-block;
       font-size: 0.65rem; font-weight: 700;
       text-transform: uppercase; letter-spacing: .06em;
-      border-radius: 20px; padding: 2px 8px;
+      border-radius: 6px; padding: 3px 8px;
       border: 1px solid; white-space: nowrap; flex-shrink: 0;
     }
 
@@ -3976,11 +3976,22 @@ function setPostFilter(type, btn) {
   // shared-header highlighter (URL-driven via ?filter) so the desktop sidebar
   // sub-items and the mobile pill row also follow an in-page filter change.
   if (window._shUpdateNav) window._shUpdateNav("community");
-  // Reflect the active filter on the dropdown pill, then close the menu.
+  // Reflect the active filter on the dropdown pill (label + the type's own
+  // colour, so the pill matches that type's post badge), then close the menu.
+  const _pill = document.getElementById("comm-filter-pill");
   const _pillLbl = document.getElementById("comm-filter-pill-label");
   if (_pillLbl) {
     const _c = btn && btn.querySelector(".space-card-label");
     _pillLbl.textContent = _c ? _c.textContent : "Feed";
+  }
+  if (_pill) {
+    const _pt = type && POST_TYPES[type];
+    const _bg = _pt ? _pt.badgeBg : "var(--accent)";
+    const _fg = _pt ? _pt.badgeFg : "#1a1410";
+    _pill.style.background = _bg;
+    _pill.style.borderColor = _bg;
+    _pill.style.color = _fg;
+    _pill.querySelectorAll(".comm-filter-pill-ic, .comm-filter-chev").forEach(s => { s.style.color = _fg; });
   }
   _closeFilterMenu();
 }
@@ -4605,6 +4616,15 @@ function _railFillWeek(s) {
     const el = card.querySelector(`[data-stat="${k}"]`);
     if (el) _countUp(el, s[k] || 0, 750);
   });
+  // The pulse headline shares this posts figure (all types, practice logs
+  // included); it rendered from the fallback, so update it now the server count
+  // has arrived.
+  if (s.posts != null) {
+    const pulseNum = document.querySelector(".rail-pulse-num");
+    if (pulseNum) _countUp(pulseNum, s.posts, 750);
+    const pulseLab = document.querySelector(".rail-pulse-lab");
+    if (pulseLab) pulseLab.textContent = "post" + (s.posts !== 1 ? "s" : "") + " this week";
+  }
 }
 
 async function _railLoadWeekStats() {
@@ -4637,9 +4657,19 @@ const _RAIL_SVG = {
 
 // Top box of the rail: the weekly activity headline that used to sit beside the
 // "Community" heading as a pill. Posts in the last 7 days, computed from _posts.
-function _railPulseBoxHTML() {
+// Community posts this week across ALL types, shared practice logs included.
+// The authoritative figure is the server count (community_posts this week, no type
+// filter — the same number as the "Posts" tile). Until it loads, fall back to the
+// loaded feed PLUS the practice rail, so the headline is never short of the logs
+// (the feed array excludes practice_log; those rows live in _railPosts).
+function _pulsePostsCount() {
+  if (_railWeekStats && _railWeekStats.posts != null) return _railWeekStats.posts;
   const weekAgo = Date.now() - 7 * 864e5;
-  const n = (_posts || []).filter(p => new Date(p.created_at).getTime() >= weekAgo).length;
+  const recent = arr => (arr || []).filter(p => new Date(p.created_at).getTime() >= weekAgo).length;
+  return recent(_posts) + recent(_railPosts);
+}
+function _railPulseBoxHTML() {
+  const n = _pulsePostsCount();
   const icon = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></svg>`;
   return `<section class="rail-card rail-pulse">
     <span class="rail-pulse-ic">${icon}</span>
