@@ -495,14 +495,16 @@
     .pday-who { font-weight:800; font-size:1rem; color:var(--text); }
     .pday-sub { font-size:.78rem; color:var(--text-muted); margin-top:1px; }
     .pday-x { margin-left:auto; background:var(--surface-2); border:none; width:32px; height:32px; border-radius:50%; cursor:pointer; color:var(--text-muted); font-size:.95rem; display:grid; place-items:center; }
-    .pday-body { overflow-y:auto; padding:4px 18px 20px; }
-    .pday-sess { padding:16px 4px 4px; margin:0 -4px; border-radius:10px; cursor:pointer; transition:background .12s; }
-    .pday-sess:hover { background:rgba(0,0,0,.025); }
-    .pday-sess:active { background:rgba(0,0,0,.05); }
-    .pday-sess + .pday-sess { border-top:1px solid var(--border); }
-    .pday-sess-lbl { font-size:.7rem; font-weight:800; letter-spacing:.07em; text-transform:uppercase; color:#a8842a; margin:2px 0 8px; }
-    .pday-sess-foot { margin-top:11px; }
-    .pday-open { display:inline-flex; align-items:center; gap:6px; font-size:.78rem; font-weight:600; color:#a8842a; }
+    /* Day viewer reads as a little feed of the person's sessions: grey ground,
+       each session a white card. */
+    .pday-body { overflow-y:auto; padding:14px 15px 16px; background:var(--bg); }
+    .pday-sess { background:var(--surface); border:1px solid var(--border); border-radius:14px; padding:14px 15px; cursor:pointer; transition:border-color .15s, box-shadow .15s; }
+    .pday-sess + .pday-sess { margin-top:11px; }
+    .pday-sess:hover { border-color:#d7dae0; box-shadow:var(--card-shadow); }
+    .pday-sess:active { transform:scale(.995); }
+    .pday-sess-lbl { font-size:.7rem; font-weight:800; letter-spacing:.07em; text-transform:uppercase; color:#8b5cf6; margin:0 0 2px; }
+    .pday-sess-foot { margin-top:12px; padding-top:11px; border-top:1px solid var(--border); }
+    .pday-open { display:inline-flex; align-items:center; gap:6px; font-size:.78rem; font-weight:600; color:var(--text-muted); }
 
     /* ── Composer modal ───────────────────────────────────────────────────────── */
     .composer-modal-backdrop {
@@ -4339,7 +4341,7 @@ function openPracticeDay(gid) {
   const n = g.posts.length;
   const cmtSvg = `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>`;
   const sessions = g.posts.map((p, i) => {
-    let body = _practiceLogSessionBodyHTML(p, true);
+    let body = _practiceLogSessionBodyHTML(p, true, { hideDate: true, dedupeSingle: true });
     if (!body) body = p.content
       ? `<div style="font-size:.9rem;line-height:1.6;color:var(--text);white-space:pre-wrap">${escHtml(p.content)}</div>`
       : `<div style="font-size:.85rem;color:var(--text-muted)">Practice session</div>`;
@@ -7929,7 +7931,8 @@ function _focusDots(r) {
 /* `full` is the post page: the same card, with nothing held back. The feed
    clamps a long log behind a fade and a "View full practice session" button,
    which is exactly what you pressed to get here. */
-function _practiceLogSessionBodyHTML(p, full) {
+function _practiceLogSessionBodyHTML(p, full, opts) {
+  opts = opts || {};
   const sd = p.session_data;
   if (!sd) return "";
 
@@ -7972,6 +7975,9 @@ function _practiceLogSessionBodyHTML(p, full) {
     }
   }
   resolvedItems = _mergedItems;
+  // Day-viewer shows several same-day sessions, so the per-item/per-group time is
+  // redundant with the session's own total when there is only one of them.
+  const _single = (opts.dedupeSingle && resolvedItems.length === 1);
 
   // One tidy item row: name (+ any secondary/notes) on the left, duration aligned
   // to a clean right column.
@@ -8009,7 +8015,7 @@ function _practiceLogSessionBodyHTML(p, full) {
       }
     }
     const notesHtml = notesText ? `<div style="font-size:0.76rem;color:var(--text-muted);margin-top:2px;line-height:1.4;white-space:pre-line">${escHtml(notesText)}</div>` : "";
-    const durHtml = item.duration_minutes ? `<div style="font-size:0.78rem;color:var(--text-muted);white-space:nowrap;flex-shrink:0;padding-top:1px">${formatMinutes(item.duration_minutes)}</div>` : "";
+    const durHtml = (item.duration_minutes && !_single) ? `<div style="font-size:0.78rem;color:var(--text-muted);white-space:nowrap;flex-shrink:0;padding-top:1px">${formatMinutes(item.duration_minutes)}</div>` : "";
     return `<div style="display:flex;justify-content:space-between;gap:14px;align-items:baseline">
       <div style="min-width:0"><div style="font-size:0.85rem;font-weight:600;color:var(--text);line-height:1.4;overflow-wrap:anywhere">${labelHTML}</div>${notesHtml}</div>
       ${durHtml}
@@ -8025,6 +8031,8 @@ function _practiceLogSessionBodyHTML(p, full) {
     (_grouped[g] = _grouped[g] || []).push(it);
   }
   const _gorder = Object.keys(_grouped).sort((a, b) => (_LOG_GROUP[a]?.order || 99) - (_LOG_GROUP[b]?.order || 99));
+  // With a single group the group total just repeats the session total.
+  const _hideGroupDur = opts.dedupeSingle && _gorder.length === 1;
   const itemsHtml = _gorder.map((gt, gi) => {
     const gitems = _grouped[gt];
     const meta = _LOG_GROUP[gt] || { label: "Other" };
@@ -8036,7 +8044,7 @@ function _practiceLogSessionBodyHTML(p, full) {
           <span style="width:7px;height:7px;border-radius:2px;background:${color};flex-shrink:0"></span>
           <span style="font-size:0.7rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--text)">${meta.label}</span>
         </span>
-        ${gmins ? `<span style="font-size:0.72rem;color:var(--text-muted);flex-shrink:0">${formatMinutes(gmins)}</span>` : ""}
+        ${(gmins && !_hideGroupDur) ? `<span style="font-size:0.72rem;color:var(--text-muted);flex-shrink:0">${formatMinutes(gmins)}</span>` : ""}
       </div>
       <div style="display:flex;flex-direction:column;gap:8px">${gitems.map(_row).join("")}</div>
     </div>`;
@@ -8045,17 +8053,17 @@ function _practiceLogSessionBodyHTML(p, full) {
   const itemCount = resolvedItems.length;
   const notesHtml = sd.notes ? `<div style="margin-top:10px;font-size:0.82rem;color:var(--text-muted);font-style:italic;line-height:1.5">"${escHtml(sd.notes)}"</div>` : "";
 
-  return `<div style="margin-top:12px">
+  return `<div style="margin-top:${opts.hideDate ? '0' : '12px'}">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:${itemCount ? '4px' : '0'}">
       <div>
-        <div style="font-weight:700;font-size:0.95rem;color:var(--text-primary)">${escHtml(dateLabel)}</div>
+        ${opts.hideDate ? "" : `<div style="font-weight:700;font-size:0.95rem;color:var(--text-primary)">${escHtml(dateLabel)}</div>`}
         ${(itemCount || sd.focus_rating) ? `<div style="display:flex;align-items:center;flex-wrap:wrap;gap:6px;font-size:0.75rem;color:var(--text-muted);margin-top:2px">
           ${itemCount ? `<span>${itemCount} item${itemCount !== 1 ? "s" : ""}</span>` : ""}
           ${itemCount && sd.focus_rating ? `<span style="opacity:.45">·</span>` : ""}
           ${sd.focus_rating ? `<span style="display:inline-flex;align-items:center;gap:5px">Focus ${_focusDots(sd.focus_rating)}</span>` : ""}
         </div>` : ""}
       </div>
-      <span style="font-size:0.8rem;color:#b45309;background:rgba(217,119,6,.12);border:1px solid rgba(217,119,6,.25);border-radius:20px;padding:3px 10px;white-space:nowrap;flex-shrink:0;margin-left:8px"><svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-1px;margin-right:3px;opacity:.85"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>${escHtml(durLabel)}</span>
+      <span style="font-size:0.8rem;color:#b45309;background:rgba(217,119,6,.12);border:1px solid rgba(217,119,6,.25);border-radius:7px;padding:3px 10px;white-space:nowrap;flex-shrink:0;margin-left:8px"><svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-1px;margin-right:3px;opacity:.85"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>${escHtml(durLabel)}</span>
     </div>
     ${itemCount ? (full
       ? `<div style="margin-top:12px">${itemsHtml}</div>`
