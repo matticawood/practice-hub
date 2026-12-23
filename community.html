@@ -4228,7 +4228,14 @@ function _renderFilteredPosts() {
     items.sort((a, b) => (b.pin || 0) - (a.pin || 0));
   }
 
-  if (!items.length) {
+  // A type tab (e.g. Practice Logs) often has none of its own rows in the shared
+  // first page, so _fillTab fetches them right after this render. Show the shimmer
+  // skeleton rather than an empty state in that gap, exactly like the first feed
+  // load, so the tab never flashes "nothing here" before its posts arrive.
+  const _tabLoading = !q && _postFilter && _postFilter !== "saved" && !_streamDone(_postFilter);
+  if (!items.length && _tabLoading) {
+    list.innerHTML = _postsSkeletonHTML(3);
+  } else if (!items.length) {
     const label = q
       ? `No posts found for "${q}".`
       : _postFilter === "saved"
@@ -7288,7 +7295,10 @@ async function _fillTab(type) {
   if (have >= POSTS_PER_PAGE || _streamDone(type)) return;
   let grew = false;
   for (let i = 0; i < 6; i++) { const r = await _fetchMorePosts(type); if (r !== "skipped") { grew = !!r; break; } }
-  if (grew && _postFilter === type) _renderFilteredPosts();
+  // Re-render whether or not it grew: this tab may have been showing the loading
+  // skeleton, which must resolve to the posts or to the real empty state now that
+  // the fetch is done.
+  if (_postFilter === type) _renderFilteredPosts();
 }
 
 async function _fetchMorePosts(filter) {
@@ -8128,7 +8138,7 @@ function practiceLogCardHTML(p) {
   // ── Structured session card ──────────────────────────────────────
   let bodyHtml = "";
   if (p.session_data) {
-    bodyHtml = _practiceLogSessionBodyHTML(p);
+    bodyHtml = _practiceLogSessionBodyHTML(p, false, { solidStyle: true });
   } else {
     // ── Historical Circle post: parse text into structured card ──────
     const content = p.content || "";
@@ -8600,7 +8610,7 @@ function renderDetail(postId) {
   const pollPlaceholder = p.poll ? `<div id="detail-poll-area" data-poll-id="${escHtml(p.poll.id)}" data-author-key="${escHtml(p.member_key || "")}"><div style="text-align:center;padding:16px 0;color:var(--text-muted);font-size:.82rem"><div class="loading-spinner" style="margin:0 auto 8px;width:18px;height:18px"></div>Loading poll…</div></div>` : "";
 
   // Structured practice log session card for detail view
-  const sessionDetailHtml = p.type === "practice_log" ? _practiceLogSessionBodyHTML(p, true) : "";
+  const sessionDetailHtml = p.type === "practice_log" ? _practiceLogSessionBodyHTML(p, true, { solidStyle: true }) : "";
 
   document.getElementById("detail-post-area").innerHTML = `
     <div class="detail-card">
