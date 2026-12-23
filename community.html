@@ -503,7 +503,10 @@
     .pday-sess + .pday-sess { margin-top:11px; }
     .pday-sess:hover { border-color:#d7dae0; box-shadow:var(--card-shadow); }
     .pday-sess:active { transform:scale(.995); }
-    .pday-sess-lbl { font-size:.7rem; font-weight:800; letter-spacing:.07em; text-transform:uppercase; color:#8b5cf6; margin:0 0 2px; }
+    .pday-sess-lbl { font-size:.7rem; font-weight:800; letter-spacing:.07em; text-transform:uppercase; color:#8b5cf6; margin:0; }
+    .pday-sess-hdr { display:flex; align-items:center; gap:10px; margin-bottom:11px; }
+    .pday-sess-stats { margin-left:auto; display:flex; align-items:center; gap:8px; flex-shrink:0; }
+    .pday-sess-dur { font-size:.76rem; font-weight:600; color:#fff; background:#475569; border-radius:7px; padding:3px 9px; white-space:nowrap; display:inline-flex; align-items:center; gap:3px; }
     .pday-sess-foot { margin-top:12px; padding-top:11px; border-top:1px solid var(--border); }
     .pday-open { display:inline-flex; align-items:center; gap:6px; font-size:.78rem; font-weight:600; color:var(--text-muted); }
 
@@ -4359,15 +4362,26 @@ function openPracticeDay(gid) {
   const dayLabel = g.day === todayKey ? "Today" : g.day === yKey ? "Yesterday" : g.day;
   const n = g.posts.length;
   const cmtSvg = `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>`;
+  const clkSvg = `<svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="opacity:.85"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>`;
   const sessions = g.posts.map((p, i) => {
-    let body = _practiceLogSessionBodyHTML(p, true, { hideDate: true, dedupeSingle: true, solidStyle: true });
+    let body = _practiceLogSessionBodyHTML(p, true, { hideDate: true, dedupeSingle: true, solidStyle: true, statsInHeader: true });
     if (!body) body = p.content
       ? `<div style="font-size:.9rem;line-height:1.6;color:var(--text);white-space:pre-wrap">${escHtml(p.content)}</div>`
       : `<div style="font-size:.85rem;color:var(--text-muted)">Practice session</div>`;
-    const lbl = n > 1 ? `<div class="pday-sess-lbl">Session ${i + 1}</div>` : "";
+    // Session header: label (when there's more than one) with focus + time pulled
+    // up inline on the same row, so each session reads as one tidy block.
+    const sd = p.session_data || {};
+    const fMeter = sd.focus_rating ? _focusMeter(sd.focus_rating) : "";
+    const durPill = sd.duration_minutes ? `<span class="pday-sess-dur">${clkSvg}${escHtml(formatMinutes(sd.duration_minutes))}</span>` : "";
+    const stats = (fMeter || durPill)
+      ? `<span class="pday-sess-stats"${n > 1 ? "" : ' style="margin-left:0"'}>${fMeter}${durPill}</span>`
+      : "";
+    const hdr = (n > 1 || stats)
+      ? `<div class="pday-sess-hdr">${n > 1 ? `<span class="pday-sess-lbl">Session ${i + 1}</span>` : ""}${stats}</div>`
+      : "";
     const cc = p.commentCount || 0;
     const foot = `<div class="pday-sess-foot"><span class="pday-open">${cmtSvg}${cc ? ` ${cc} comment${cc !== 1 ? "s" : ""}` : " React or comment"}</span></div>`;
-    return `<div class="pday-sess" onclick="_openSession('${p.id}')">${lbl}${body}${foot}</div>`;
+    return `<div class="pday-sess" onclick="_openSession('${p.id}')">${hdr}${body}${foot}</div>`;
   }).join("");
   const av = g.avatarUrl
     ? `<img src="${escHtml(g.avatarUrl)}" alt="">`
@@ -8101,26 +8115,30 @@ function _practiceLogSessionBodyHTML(p, full, opts) {
     ? `<span style="font-size:0.78rem;font-weight:600;color:#fff;background:#475569;border-radius:7px;padding:4px 10px;white-space:nowrap;flex-shrink:0;margin-left:8px">${_durInner}</span>`
     : `<span style="font-size:0.8rem;color:#b45309;background:rgba(217,119,6,.12);border:1px solid rgba(217,119,6,.25);border-radius:7px;padding:3px 10px;white-space:nowrap;flex-shrink:0;margin-left:8px">${_durInner}</span>`;
 
-  const _focusHTML = sd.focus_rating
+  // statsInHeader: the day viewer lifts focus + duration up onto the "Session N"
+  // row, so the body suppresses its own copies and starts straight at the list.
+  const _focusHTML = (sd.focus_rating && !opts.statsInHeader)
     ? (opts.solidStyle ? _focusMeter(sd.focus_rating) : `<span style="display:inline-flex;align-items:center;gap:5px">Focus ${_focusDots(sd.focus_rating)}</span>`)
     : "";
+  // Item count is redundant: the list is right below and the time pill already
+  // conveys scale. Meta strip = focus + date only.
+  const _metaStrip = (() => {
+    const showDate = !opts.hideDate && dateLabel;
+    const parts = [];
+    if (_focusHTML) parts.push(_focusHTML);
+    if (showDate) parts.push(`<span>${escHtml(dateLabel)}</span>`);
+    if (!parts.length) return "";
+    const sep = `<span style="opacity:.4">·</span>`;
+    return `<div style="display:flex;align-items:center;flex-wrap:wrap;gap:7px;font-size:0.75rem;color:var(--text-muted)">${parts.join(sep)}</div>`;
+  })();
+  const _topRow = (_metaStrip || !opts.statsInHeader)
+    ? `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:${itemCount ? '4px' : '0'}">
+      <div>${_metaStrip}</div>
+      ${opts.statsInHeader ? "" : durChip}
+    </div>`
+    : "";
   return `<div style="margin-top:${opts.hideDate ? '0' : '8px'}">
-    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:${itemCount ? '4px' : '0'}">
-      <div>
-        ${(() => {
-          // Item count is redundant: the list is right below and the time pill
-          // already conveys scale. Meta strip = focus + date only.
-          const showDate = !opts.hideDate && dateLabel;
-          const parts = [];
-          if (_focusHTML) parts.push(_focusHTML);
-          if (showDate) parts.push(`<span>${escHtml(dateLabel)}</span>`);
-          if (!parts.length) return "";
-          const sep = `<span style="opacity:.4">·</span>`;
-          return `<div style="display:flex;align-items:center;flex-wrap:wrap;gap:7px;font-size:0.75rem;color:var(--text-muted)">${parts.join(sep)}</div>`;
-        })()}
-      </div>
-      ${durChip}
-    </div>
+    ${_topRow}
     ${itemCount ? (full
       ? `<div style="margin-top:${opts.solidStyle ? '10px' : '12px'}">${itemsHtml}</div>`
       : `<div class="pl-collapse" style="margin-top:${opts.solidStyle ? '10px' : '12px'}"><div class="pl-collapse-inner">${itemsHtml}</div><div class="pl-collapse-fade"></div><button type="button" class="pl-collapse-btn" onclick="_plToggle(event, this)">View full practice session</button></div>`) : ""}
