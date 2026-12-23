@@ -428,11 +428,11 @@
 
     /* ── Practice rail (stories-style strip of recent practice, pinned at top) ─── */
     #practice-rail { margin: 0 0 16px; }
-    .prail-head { display:flex; align-items:center; justify-content:space-between; margin:0 2px 9px; }
+    .prail-head { display:flex; align-items:center; justify-content:space-between; margin:0 16px 10px; }
     .prail-head > span { font-size:.72rem; font-weight:800; letter-spacing:.06em; text-transform:uppercase; color:var(--text-muted); }
     .prail-all { background:none; border:none; font-family:inherit; font-size:.76rem; font-weight:700; color:#a8842a; cursor:pointer; padding:0; }
     .prail-all:hover { text-decoration:underline; }
-    .prail-scroll { display:flex; gap:14px; overflow-x:auto; overflow-y:hidden; padding:2px 2px 6px; scrollbar-width:none; -webkit-overflow-scrolling:touch; }
+    .prail-scroll { display:flex; gap:14px; overflow-x:auto; overflow-y:hidden; padding:2px 10px 8px; scrollbar-width:none; -webkit-overflow-scrolling:touch; touch-action:pan-x; overscroll-behavior-x:contain; }
     .prail-scroll::-webkit-scrollbar { display:none; }
     .prail-tile { flex:0 0 auto; width:64px; background:none; border:none; padding:0; cursor:pointer; display:flex; flex-direction:column; align-items:center; gap:6px; font-family:inherit; }
     .prail-ava { position:relative; width:58px; height:58px; border-radius:50%; padding:3px; background:linear-gradient(135deg,#f5c518,#e8902a); display:grid; place-items:center; }
@@ -3503,6 +3503,7 @@ let _editingPostId = null; // set while editing an existing post in the composer
 let _editingRemovedMux = []; // Mux assetIds removed during an edit — deleted on Save, not on remove (so Cancel can't orphan-delete)
 let _currentPostId = null;
 let _posts         = [];
+let _railPosts     = [];  // recent practice_log rows (last 3 days), loaded separately for the top rail
 /* Author lookups live here rather than inside loadPosts: the content-feed and
    update cards read them after the posts are hydrated, and a page fetched later
    by infinite scroll adds its authors to the same maps. */
@@ -4111,7 +4112,8 @@ function _renderFilteredPosts() {
     items.sort((a, b) => (b.pin || 0) - (a.pin || 0) || b.ts - a.ts);
   } else if (_postFilter === "saved") {
     // Saved space: pull saved items across every feed source, newest first.
-    _posts.forEach(p => { if (_savedSet.has("community:" + p.id)) items.push({ html: p.type === "practice_log" ? practiceLogCardHTML(p) : postCardHTML(p), ts: new Date(p.created_at).getTime(), pin: _pinVal("community", p.id) }); });
+    // Logs live in _railPosts now, not _posts, so include them for saved logs.
+    _posts.concat(_railPosts).forEach(p => { if (_savedSet.has("community:" + p.id)) items.push({ html: p.type === "practice_log" ? practiceLogCardHTML(p) : postCardHTML(p), ts: new Date(p.created_at).getTime(), pin: _pinVal("community", p.id) }); });
     _contentFeedItems.forEach(f => { if (_savedSet.has("content_feed:" + f.id)) items.push({ html: _injectPin(contentFeedCardHTML(f), "content_feed", f.id), ts: new Date(f.published_at).getTime(), pin: _pinVal("content_feed", f.id) }); });
     _focusFeedItems.forEach(f => { if (_savedSet.has("weekly_focus:" + f.id)) items.push({ html: _injectPin(focusFeedCardHTML(f), "weekly_focus", f.id), ts: new Date(f.published_at).getTime(), pin: _pinVal("weekly_focus", f.id) }); });
     _updateItems.forEach(f => { if (_savedSet.has("practice_room_update:" + f.id)) items.push({ html: _injectPin(updateFeedCardHTML(f), "practice_room_update", f.id), ts: new Date(f.published_at).getTime(), pin: _pinVal("practice_room_update", f.id) }); });
@@ -4174,7 +4176,7 @@ function _practiceDayGroups() {
   const todayKey = _londonDayKey(new Date().toISOString());
   const yKey     = _londonDayKey(new Date(Date.now() - 864e5).toISOString());
   const byKey = new Map();
-  _posts.forEach(p => {
+  _railPosts.forEach(p => {
     if (p.type !== "practice_log" || !p.created_at) return;
     const day = _londonDayKey(p.created_at);
     if (day !== todayKey && day !== yKey) return;      // rolling window: today + yesterday
@@ -4337,7 +4339,7 @@ function _setupPullToRefresh() {
     // Don't hijack gestures that begin inside a horizontal scroller (the filter
     // strip): the PTR touchmove preventDefault() cancels the browser's native
     // horizontal scroll, which made the filter chips impossible to swipe.
-    if (e.target.closest(".space-cards-row, .composer-modal, textarea, [contenteditable]")) return;
+    if (e.target.closest(".space-cards-row, .prail-scroll, .composer-modal, textarea, [contenteditable]")) return;
     startY = e.touches[0].clientY; pulling = true; dist = 0;
     main.style.transition = "none"; ind.style.transition = "none";
   }, { passive: true });
@@ -7146,6 +7148,7 @@ async function _fetchMorePosts(filter) {
   try {
     let q = db.from("community_posts").select("id,created_at,name,type,title,content,media,session_id,edited_at,pinned_at,extra_session_ids,member_key").order("created_at", { ascending: false });
     if (key !== "__all") q = q.eq("type", key);
+    else q = q.neq("type", "practice_log");  // the main feed stream skips logs (they live in the top rail)
     const { data, error } = await q.range(st.offset, st.offset + POSTS_PER_PAGE - 1);
     if (error) { console.warn("could not fetch more posts:", error.message); return false; }
     const batch = data || [];
@@ -7170,9 +7173,29 @@ async function _fetchMorePosts(filter) {
    nothing is capped by how much was fetched up front and the feed does not get
    slower as the community grows. */
 async function _loadCommunityPosts() {
+  // The main feed excludes practice logs (they are collated into the top rail),
+  // so the first page is POSTS_PER_PAGE richer posts rather than being swamped by
+  // logs and arriving nearly empty after they are filtered out.
   return db.from("community_posts").select("id,created_at,name,type,title,content,media,session_id,edited_at,pinned_at,extra_session_ids,member_key")
+    .neq("type", "practice_log")
     .order("created_at", { ascending: false })
     .range(0, POSTS_PER_PAGE - 1);
+}
+
+// Recent practice logs for the top rail, loaded on their own so the main feed
+// query stays free of them. Hydrated for session_data + avatar used by the rail
+// and the day viewer. Window is wider than the rail shows (3 days) so grouping
+// by London day for today + yesterday always has its rows.
+async function _loadPracticeRail() {
+  try {
+    const sinceISO = new Date(Date.now() - 3 * 864e5).toISOString();
+    const { data, error } = await db.from("community_posts")
+      .select("id,created_at,name,type,title,content,media,session_id,edited_at,pinned_at,extra_session_ids,member_key")
+      .eq("type", "practice_log").gte("created_at", sinceISO)
+      .order("created_at", { ascending: false }).limit(300);
+    if (error || !data) { _railPosts = []; return; }
+    _railPosts = await _hydratePosts(_normPostMedia(data));
+  } catch (e) { _railPosts = []; }
 }
 
 async function loadPosts() {
@@ -7189,6 +7212,7 @@ async function loadPosts() {
     _loadFocusFeedItems(),
     loadSavedPosts(),
     _loadPins(),
+    _loadPracticeRail(),
   ]);
   const { data: posts, error } = postsResult;
 
