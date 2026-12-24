@@ -72,16 +72,6 @@
   function _mmEmptyState(iconPaths, text) {
     return `<div class="mm-tab-empty"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${iconPaths}</svg><span>${escHtml(text)}</span></div>`;
   }
-  // Track-record stats shown as a clean number row. Streak is the gold anchor.
-  const _MM_STAT_META = [
-    { lbl: "Day streak", anchor: true },
-    { lbl: "Practised" },
-    { lbl: "Pieces" },
-    { lbl: "Badges" },
-  ];
-  function _mmStatTileHTML(m, inner) {
-    return `<div class="mm-stat${m.anchor ? " is-anchor" : ""}">${inner}<div class="mm-stat-lbl">${m.lbl}</div></div>`;
-  }
 
   /* ───────────────────────── achievement catalogue ────────────────────────── */
   const ACH = {
@@ -356,6 +346,14 @@
   /* ───────────────────────────── injected CSS ─────────────────────────────── */
   const _CSS = `
     .member-modal-backdrop {
+      /* The modal is ALWAYS a light overlay, even on dark host pages, so it
+         carries its own light token values rather than inheriting the host's. */
+      --surface: #fff; --bg: #f2f3f5; --surface-2: #eceef1;
+      --border: #e5e7eb; --text: #1a1410; --text-muted: #6e7078;
+      --accent: #f5c518; --radius: 10px;
+      /* Ink identity panel (self-contained literals; always this dark). */
+      --mm-ink: #1b1f28; --mm-ink-name: #fff; --mm-ink-meta: #cdd3dd; --mm-ink-label: #aab2bf;
+      color-scheme: light;
       position: fixed; inset: 0; z-index: 999;
       background: rgba(0,0,0,.45);
       display: flex; align-items: center; justify-content: center;
@@ -363,8 +361,8 @@
     }
     .member-modal {
       background: var(--surface); border: 1.5px solid var(--border);
-      border-radius: 16px; width: 100%; max-width: 540px; max-height: 88vh;
-      display: flex; flex-direction: column;
+      border-radius: 18px; width: 100%; max-width: 760px; max-height: 88vh;
+      display: grid; grid-template-columns: 262px 1fr;
       position: relative; overflow: hidden; color: var(--text);
       box-shadow: 0 24px 60px -14px rgba(0,0,0,.4);
       animation: memberModalIn .2s cubic-bezier(.22,.61,.36,1);
@@ -379,134 +377,117 @@
       border-radius: 50%; transition: background .15s, color .15s; backdrop-filter: blur(4px);
     }
     .member-modal-close:hover { background: #fff; color: var(--text); }
-    .member-modal-hero {
-      display: flex; flex-direction: column; align-items: center; text-align: center; gap: 5px;
-      padding: 30px 24px 20px;
-      border-bottom: 1px solid var(--border); flex-shrink: 0;
-      background: var(--surface);
+    /* ── Identity side: a solid ink panel. Always this dark, so the gold
+       founding ring, the streak chip and the avatar read with high contrast. ── */
+    .mm-side {
+      background: var(--mm-ink); color: #fff;
+      padding: 32px 24px 26px;
+      display: flex; flex-direction: column; align-items: center; text-align: center; gap: 22px;
     }
-    #mm-badge:empty, #mm-since:empty, #mm-streak:empty { display: none; }
+    /* White content pane: the member's own scroll area. */
+    .mm-main {
+      background: var(--surface); min-width: 0;
+      overflow-y: auto; padding: 28px 26px;
+      display: flex; flex-direction: column; gap: 26px;
+    }
+    #mm-learning:empty, #mm-bio-sec:empty, #mm-badges:empty, #mm-streak:empty { display: none; }
     #mm-avatar { position: relative; display: inline-block; flex-shrink: 0; }
     .member-modal-avatar, .member-modal-avatar-initials {
-      width: 84px; height: 84px; border-radius: 50%; display: block;
-      box-shadow: 0 0 0 4px var(--surface), 0 8px 18px -5px rgba(17,19,27,.26);
+      width: 82px; height: 82px; border-radius: 50%; display: block;
     }
     .member-modal-avatar { object-fit: cover; }
     .member-modal-avatar-initials { display: flex; align-items: center; justify-content: center; font-size: 1.7rem; font-weight: 800; }
-    /* Founding member: solid gold double-ring + star tick, matching the member card. */
-    .member-modal-avatar.is-founder, .member-modal-avatar-initials.is-founder {
-      box-shadow: 0 0 0 3px var(--surface), 0 0 0 6px var(--accent), 0 8px 18px -5px rgba(17,19,27,.26);
+    /* On the ink panel the ring gap is the ink itself, and initials read light. */
+    .mm-side .member-modal-avatar-initials { background: #39414f !important; color: #eef1f5 !important; }
+    .mm-side .member-modal-avatar, .mm-side .member-modal-avatar-initials {
+      box-shadow: 0 0 0 4px var(--mm-ink), 0 6px 16px -6px rgba(0,0,0,.5);
+    }
+    /* Founding member: solid gold double-ring + star tick, floating on the ink. */
+    .mm-side .member-modal-avatar.is-founder, .mm-side .member-modal-avatar-initials.is-founder {
+      box-shadow: 0 0 0 3px var(--mm-ink), 0 0 0 6px var(--accent), 0 6px 16px -6px rgba(0,0,0,.5);
     }
     .mm-founder-tick {
       position: absolute; right: 1px; bottom: 1px;
       width: 24px; height: 24px; border-radius: 50%;
       background: var(--accent); color: #2a2100;
       display: flex; align-items: center; justify-content: center;
-      box-shadow: 0 0 0 3px var(--surface);
+      box-shadow: 0 0 0 3px var(--mm-ink);
     }
     .mm-founder-tick svg { width: 14px; height: 14px; }
-    .member-modal-info { display: flex; flex-direction: column; align-items: center; gap: 5px; margin-top: 12px; min-width: 0; max-width: 100%; }
+    /* Identity text on the ink panel. */
+    .mm-id-group { display: flex; flex-direction: column; align-items: center; gap: 13px; min-width: 0; max-width: 100%; }
+    .mm-id { display: flex; flex-direction: column; align-items: center; gap: 7px; min-width: 0; max-width: 100%; }
     .member-modal-name {
-      font-size: 1.22rem; font-weight: 800; color: var(--text); line-height: 1.2;
-      display: inline-flex; align-items: center; gap: 6px;
+      font-size: 1.26rem; font-weight: 800; color: var(--mm-ink-name); line-height: 1.15;
+      display: inline-flex; align-items: center; gap: 6px; text-wrap: balance;
     }
-    .member-modal-name .member-star { width: 15px; height: 15px; color: #e0a800; flex-shrink: 0; }
-    .member-modal-badge {
-      display: inline-flex; align-items: center;
-      font-size: 0.62rem; font-weight: 800; text-transform: uppercase; letter-spacing: .05em;
-      color: #6d28d9; background: rgba(124,91,182,.14);
-      border: 1px solid rgba(124,91,182,.3);
-      border-radius: 6px; padding: 3px 8px;
-    }
-    /* Join date — the same squared slate tag used on the member card. */
-    .member-modal-since {
-      display: inline-flex; align-items: center; gap: 6px;
-      background: #475569; color: #fff;
-      font-size: 0.72rem; font-weight: 600; line-height: 1;
-      padding: 5px 11px; border-radius: 7px; white-space: nowrap; margin-top: 3px;
-    }
-    .member-modal-since svg { width: 12px; height: 12px; opacity: .92; flex-shrink: 0; }
-    .member-modal-headline { font-size: 0.88rem; color: var(--text-muted); line-height: 1.45; max-width: 380px; }
-    .member-modal-meta { display: flex; flex-wrap: wrap; justify-content: center; gap: 5px 16px; margin-top: 7px; }
+    .member-modal-name .member-star { width: 15px; height: 15px; color: var(--accent); flex-shrink: 0; }
+    .member-modal-meta { display: flex; flex-direction: column; align-items: center; gap: 6px; }
     .member-modal-meta-item {
-      display: inline-flex; align-items: center; gap: 5px;
-      font-size: 0.78rem; color: var(--text-muted); line-height: 1.3;
+      display: inline-flex; align-items: center; gap: 7px;
+      font-size: 0.84rem; font-weight: 500; color: var(--mm-ink-meta); line-height: 1.3;
     }
-    .member-modal-meta-item svg { flex-shrink: 0; opacity: .8; }
-    .member-modal-tabs {
-      display: flex; border-bottom: 1px solid var(--border);
-      padding: 0 10px; flex-shrink: 0; background: var(--surface);
-      overflow-x: auto; scrollbar-width: none;
+    .member-modal-meta-item svg { flex-shrink: 0; opacity: .95; }
+    /* Record band: the gold streak chip + the practised/pieces/badges list. */
+    .mm-record { width: 100%; display: flex; flex-direction: column; gap: 16px; align-items: center; }
+    .mm-record:empty { display: none; }
+    .mm-statlist { width: 100%; display: flex; flex-direction: column; }
+    .mm-sl { display: flex; align-items: center; justify-content: space-between; padding: 12px 2px; }
+    .mm-sl + .mm-sl { border-top: 1px solid rgba(255,255,255,.14); }
+    .mm-sl-l { font-size: 0.73rem; font-weight: 700; color: var(--mm-ink-label); text-transform: uppercase; letter-spacing: .04em; }
+    .mm-sl-v { font-weight: 800; font-size: 1.1rem; color: #fff; font-variant-numeric: tabular-nums; line-height: 1; }
+    .mm-sl-v small { font-size: 0.72rem; font-weight: 800; margin-left: 1px; }
+    .mm-sl-v.is-zero { color: var(--mm-ink-label); opacity: .7; font-weight: 700; }
+    /* Social links: compact icon buttons so up to four fit the rail. */
+    .mm-social { display: flex; gap: 9px; flex-wrap: wrap; justify-content: center; }
+    .mm-social:empty { display: none; }
+    .mm-social a {
+      width: 40px; height: 40px; display: inline-flex; align-items: center; justify-content: center;
+      background: rgba(255,255,255,.06); border: 1.5px solid rgba(255,255,255,.26);
+      border-radius: 11px; color: #d2d7df; text-decoration: none; transition: border-color .15s, color .15s;
     }
-    .member-modal-tabs::-webkit-scrollbar { display: none; }
-    .member-modal-tab {
-      background: none; border: none; cursor: pointer; flex-shrink: 0;
-      padding: 11px 16px; font-size: 0.82rem; font-weight: 700;
-      color: var(--text-muted); font-family: inherit; white-space: nowrap;
-      border-bottom: 2px solid transparent; margin-bottom: -1px;
-      transition: color .15s, border-color .15s;
+    .mm-social a svg { width: 17px; height: 17px; }
+    .mm-social a:hover { border-color: var(--accent); color: var(--accent); }
+    /* Posts / Activity segmented toggle in the content pane. */
+    .mm-seg { display: inline-flex; background: var(--surface-2); border-radius: 9px; padding: 3px; gap: 2px; }
+    .mm-seg-btn {
+      border: none; background: none; font: inherit; font-size: 0.8rem; font-weight: 700;
+      color: var(--text-muted); padding: 6px 15px; border-radius: 7px; cursor: pointer; transition: background .15s, color .15s;
     }
-    .member-modal-tab.active { color: var(--accent); border-bottom-color: var(--accent); }
-    .member-modal-tab:hover:not(.active) { color: var(--text); }
-    .member-modal-panels { flex: 1; min-height: 0; overflow-y: auto; padding: 20px; }
-    .member-modal-panel { display: none; }
-    .member-modal-panel.active { display: block; }
-    .mm-about-section { margin-bottom: 22px; }
+    .mm-seg-btn.active { background: #fff; color: var(--text); box-shadow: 0 1px 2px rgba(17,19,27,.06); }
+    .mm-section-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; }
+    /* Badge rail: the earned medallions, scrolling horizontally. */
+    .mm-badge-rail { display: flex; gap: 11px; overflow-x: auto; padding: 2px 2px 8px; scrollbar-width: thin; }
+    .mm-badge-rail::-webkit-scrollbar { height: 6px; }
+    .mm-badge-rail::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+    .mm-badge-rail .feed-ach-icon { width: 52px; height: 52px; }
+    .mm-badge-rail .feed-ach-icon > svg { width: 34px; height: 34px; }
+    /* Content-pane sections (gap handled by .mm-main, so sections carry no margin). */
+    .mm-sec { min-width: 0; }
     .mm-about-label {
-      font-size: 0.66rem; font-weight: 800; color: var(--text-muted);
-      text-transform: uppercase; letter-spacing: .09em; margin-bottom: 10px;
+      font-size: 0.64rem; font-weight: 800; color: var(--text-muted);
+      text-transform: uppercase; letter-spacing: .09em; margin-bottom: 12px;
     }
-    .mm-about-value { font-size: 0.9rem; color: var(--text-muted); line-height: 1.7; font-weight: 400; }
-    /* Track record at a glance: a clean row of numbers on white, separated by
-       space not lines. Colour is spent on ONE anchor, the streak (gold), so the
-       eye lands on the dedication signal first. The rest stay neutral. */
-    .mm-stats { display: flex; justify-content: space-between; gap: 6px; margin: 2px 2px 24px; }
-    .mm-stat {
-      flex: 1; min-width: 0; text-align: center;
-      display: flex; flex-direction: column; align-items: center; gap: 6px;
-    }
-    .mm-stat-num {
-      font-size: 1.5rem; font-weight: 800; color: var(--text); line-height: 1;
-      letter-spacing: -.02em; font-variant-numeric: tabular-nums;
-    }
-    .mm-stat-num small { font-size: 0.8rem; font-weight: 800; margin-left: 1px; }
-    .mm-stat.is-anchor .mm-stat-num { color: #a8842a; }
-    /* Zero reads quiet, not like a failed load. */
-    .mm-stat-num.is-zero { color: var(--text-muted); font-weight: 700; opacity: .55; }
-    .mm-stat-lbl { font-size: 0.58rem; font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: .06em; }
-    .mm-stat-skeleton { color: var(--border); }
-    /* Streak chip in the hero (current streak) */
-    .member-modal-streak { margin-top: 9px; min-height: 0; }
+    /* Streak chip (gold, dark text) — the one solid hit in the record band. */
     .mm-streak-chip {
-      display: inline-flex; align-items: center; gap: 5px;
-      font-size: 0.74rem; font-weight: 700; color: #4a3500;
-      background: #f5c518; border: 1px solid transparent;
-      border-radius: 8px; padding: 4px 11px 4px 9px;
+      display: inline-flex; align-items: center; gap: 6px;
+      font-size: 0.85rem; font-weight: 800; color: #4a3500;
+      background: var(--accent); border: 1px solid transparent;
+      border-radius: 9px; padding: 7px 13px 7px 11px;
     }
-    .mm-streak-chip svg { color: #4a3500; flex-shrink: 0; }
-    .mm-streak-chip b { color: #4a3500; font-weight: 800; }
-    /* "Now learning" preview (About tab) */
-    .mm-learning-sec { margin-bottom: 22px; }
-    .mm-learn-item { display: flex; align-items: center; gap: 11px; padding: 9px 0; border-bottom: 1px solid var(--border); }
-    .mm-learn-item:last-child { border-bottom: none; }
-    .mm-learn-ico { width: 32px; height: 32px; border-radius: 8px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; color: #fff; background: #8b5cf6; }
-    .mm-learn-ico svg { width: 16px; height: 16px; }
-    .mm-learn-title { font-size: 0.88rem; font-weight: 600; color: var(--text); line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .mm-streak-chip svg { width: 15px; height: 15px; color: #4a3500; flex-shrink: 0; }
+    .mm-streak-chip b { color: #4a3500; font-weight: 800; font-size: 1rem; }
+    /* "Now playing" — the pieces they are learning. */
+    .mm-learn-item { display: flex; align-items: center; gap: 12px; padding: 11px 0; }
+    .mm-learn-item + .mm-learn-item { border-top: 1px solid var(--border); }
+    .mm-learn-ico { width: 34px; height: 34px; border-radius: 10px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; color: #fff; background: #8b5cf6; }
+    .mm-learn-ico svg { width: 17px; height: 17px; }
+    .mm-learn-title { font-size: 0.9rem; font-weight: 700; color: var(--text); line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .mm-learn-comp { font-size: 0.76rem; color: var(--text-muted); margin-top: 1px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     /* Bio — the member's own words, so it reads as prose. Given room, not a box. */
     .mm-bio {
       font-size: 0.92rem; color: var(--text); line-height: 1.7; font-weight: 400;
     }
-    .mm-social-links { display: flex; gap: 8px; flex-wrap: wrap; }
-    .mm-social-links a {
-      display: flex; align-items: center; gap: 7px;
-      font-size: 0.78rem; font-weight: 600; color: var(--text-muted);
-      background: var(--surface); border: 1.5px solid var(--border);
-      border-radius: var(--radius); padding: 7px 14px; text-decoration: none;
-      transition: border-color .15s, color .15s;
-    }
-    .mm-social-links a:hover { border-color: var(--accent); color: var(--accent); }
-    .mm-social-links a svg { flex-shrink: 0; }
     .mm-post-item {
       background: var(--surface); border: 1.5px solid var(--border);
       border-radius: 12px; padding: 13px 15px; margin-bottom: 9px;
@@ -534,15 +515,6 @@
     .mm-activity-title { font-size: 0.88rem; color: var(--text); font-weight: 600; line-height: 1.3; }
     .mm-activity-desc { font-size: 0.78rem; color: var(--text-muted); margin-top: 2px; line-height: 1.3; }
     .mm-activity-time { font-size: 0.72rem; color: var(--text-muted); margin-top: 3px; }
-    .mm-ach-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px; }
-    .mm-ach-card {
-      border: 1.5px solid var(--border); border-radius: 12px; padding: 16px 10px 12px;
-      display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center;
-      box-shadow: 0 1px 2px rgba(17,19,27,.04);
-    }
-    .mm-ach-card-name { font-size: 0.78rem; font-weight: 700; line-height: 1.25; }
-    .mm-ach-card-desc { font-size: 0.68rem; color: var(--text-muted); line-height: 1.3; }
-    .mm-ach-card-date { font-size: 0.65rem; color: var(--text-muted); margin-top: 2px; }
     .mm-tab-empty { display: flex; flex-direction: column; align-items: center; gap: 11px; text-align: center; padding: 46px 20px; color: var(--text-muted); font-size: 0.85rem; }
     .mm-tab-empty svg { width: 30px; height: 30px; color: var(--border); }
     .mm-tab-empty span { max-width: 240px; line-height: 1.5; }
@@ -596,39 +568,60 @@
         max-height: calc(100dvh - 94px - env(safe-area-inset-bottom, 0px));
       }
     }
-    @media (max-width: 480px) {
-      .member-modal-hero { padding: 26px 20px 18px; }
-      .member-modal-avatar, .member-modal-avatar-initials { width: 76px; height: 76px; font-size: 1.5rem; }
+    /* Mobile: the two panes stack and the whole modal scrolls. The ink panel
+       becomes a top band with the identity laid out horizontally, so it stays a
+       designed band and never collapses into a flat list. */
+    @media (max-width: 620px) {
+      .member-modal { display: flex; flex-direction: column; overflow-y: auto; }
+      .mm-side { align-items: stretch; text-align: left; gap: 18px; padding: 24px 20px; }
+      .mm-id-group { flex-direction: row; align-items: center; gap: 15px; }
+      .mm-id { align-items: flex-start; gap: 5px; }
+      .member-modal-meta { align-items: flex-start; }
+      .member-modal-avatar, .member-modal-avatar-initials { width: 62px; height: 62px; font-size: 1.3rem; }
+      .mm-record { align-items: stretch; gap: 16px; }
+      .mm-record .mm-streak-chip { align-self: flex-start; }
+      .mm-statlist { flex-direction: row; gap: 8px; }
+      .mm-sl { flex: 1; flex-direction: column; align-items: flex-start; gap: 3px; padding: 0; }
+      .mm-sl + .mm-sl { border-top: none; }
+      .mm-sl-l { font-size: 0.58rem; }
+      .mm-sl-v { font-size: 1.3rem; }
+      .mm-social { justify-content: flex-start; }
+      .mm-main { overflow-y: visible; padding: 22px 20px; }
     }
   `;
 
   /* ───────────────────────────── injected HTML ────────────────────────────── */
   const _HTML = `
     <div id="member-modal-backdrop" class="member-modal-backdrop" style="display:none">
-      <div class="member-modal">
+      <div class="member-modal mm-twopane">
         <button class="member-modal-close" type="button" aria-label="Close">×</button>
-        <div class="member-modal-hero">
-          <div id="mm-avatar"></div>
-          <div class="member-modal-info">
-            <div class="member-modal-name" id="mm-name"></div>
-            <div id="mm-badge"></div>
-            <div id="mm-since"></div>
-            <div class="member-modal-headline" id="mm-headline"></div>
-            <div class="member-modal-meta" id="mm-meta"></div>
-            <div class="member-modal-streak" id="mm-streak"></div>
+        <aside class="mm-side">
+          <div class="mm-id-group">
+            <div id="mm-avatar"></div>
+            <div class="mm-id">
+              <div class="member-modal-name" id="mm-name"></div>
+              <div class="member-modal-meta" id="mm-meta"></div>
+            </div>
           </div>
-        </div>
-        <div class="member-modal-tabs">
-          <button class="member-modal-tab active" type="button" data-mm-tab="about">About</button>
-          <button class="member-modal-tab" type="button" data-mm-tab="achievements">Achievements</button>
-          <button class="member-modal-tab" type="button" data-mm-tab="posts">Posts</button>
-          <button class="member-modal-tab" type="button" data-mm-tab="activity">Activity</button>
-        </div>
-        <div class="member-modal-panels">
-          <div class="member-modal-panel active" id="mm-panel-about"></div>
-          <div class="member-modal-panel" id="mm-panel-achievements"></div>
-          <div class="member-modal-panel" id="mm-panel-posts"></div>
-          <div class="member-modal-panel" id="mm-panel-activity"></div>
+          <div class="mm-record" id="mm-record">
+            <div id="mm-streak"></div>
+            <div class="mm-statlist" id="mm-stats"></div>
+          </div>
+          <div class="mm-social" id="mm-social"></div>
+        </aside>
+        <div class="mm-main">
+          <div class="mm-sec" id="mm-learning" style="display:none"></div>
+          <div class="mm-sec" id="mm-bio-sec"></div>
+          <div class="mm-sec" id="mm-badges"></div>
+          <div class="mm-sec" id="mm-feed-sec">
+            <div class="mm-section-head">
+              <div class="mm-seg" role="tablist">
+                <button class="mm-seg-btn active" type="button" data-mm-feed="posts">Posts</button>
+                <button class="mm-seg-btn" type="button" data-mm-feed="activity">Activity</button>
+              </div>
+            </div>
+            <div id="mm-feed"></div>
+          </div>
         </div>
       </div>
     </div>
@@ -642,6 +635,7 @@
      fetched by key through member_profile / member_card_* and no address is
      returned by any of them. */
   let _mmKey = null;
+  let _mmFeed = "posts";   // which feed the Posts/Activity toggle shows
   const _MM_PAGE = 20;
   let _mmIO = null;
   let _mmPostsOffset = 0, _mmPostsDone = false, _mmPostsLoading = false;
@@ -650,6 +644,7 @@
 
   function _mmResetTabs() {
     if (_mmIO) { _mmIO.disconnect(); _mmIO = null; }
+    _mmFeed = "posts";
     _mmPostsOffset = 0; _mmPostsDone = false; _mmPostsLoading = false;
     _mmActOffset = 0; _mmActDone = false; _mmActLoading = false; _mmActSessions = []; _mmActAch = [];
   }
@@ -663,7 +658,7 @@
         if (kind === "posts") loadMemberPosts(true);
         else if (kind === "activity") loadMemberActivity(true);
       }
-    }, { root: document.querySelector(".member-modal-panels"), rootMargin: "160px" });
+    }, { root: document.querySelector(".mm-main"), rootMargin: "160px" });
     _mmIO.observe(sentinel);
   }
 
@@ -682,8 +677,8 @@
   }
 
   async function loadMemberPosts(more) {
-    if (!_mmKey) return;
-    const panel = document.getElementById("mm-panel-posts");
+    if (!_mmKey || _mmFeed !== "posts") return;
+    const panel = document.getElementById("mm-feed");
     if (!more) {
       if (panel.querySelector(".mm-list")) { if (!_mmPostsDone) _mmObserve(panel, "posts"); return; }
       _mmPostsOffset = 0; _mmPostsDone = false;
@@ -709,40 +704,34 @@
     if (!_mmPostsDone) _mmObserve(panel, "posts");
   }
 
-  async function loadMemberAchievements() {
+  // Earned badges, shown as a horizontal rail of medallions in the content pane.
+  // Empty when the member has none, so a new member never sees a dead section.
+  async function loadMemberBadges() {
     if (!_mmKey) return;
-    const panel = document.getElementById("mm-panel-achievements");
-    if (!panel.querySelector(".mm-tab-loading")) return;
+    const key = _mmKey;
+    const panel = document.getElementById("mm-badges");
+    if (!panel) return;
     const { data, error } = await _db.from("achievement_events")
-      .select("achievement_id, earned_at").eq("member_key", _mmKey)
+      .select("achievement_id, earned_at").eq("member_key", key)
       .order("earned_at", { ascending: false }).limit(200);
-    // Dedup by achievement_id so the count matches the badge leaderboard (which
-    // counts DISTINCT) and no badge card ever appears twice.
+    if (_mmKey !== key) return;   // a newer profile was opened during the await
+    // Dedup by achievement_id so the count matches the badge leaderboard (DISTINCT).
     const _seenAch = new Set();
     const achievements = (data || []).filter(r => {
       if (_seenAch.has(r.achievement_id)) return false;
       _seenAch.add(r.achievement_id); return true;
     });
-    if (error || !achievements.length) {
-      panel.innerHTML = _mmEmptyState('<circle cx="12" cy="8" r="6"/><path d="M15.477 12.89 17 22l-5-3-5 3 1.523-9.11"/>', "No achievements yet");
-      return;
-    }
+    if (error || !achievements.length) { panel.innerHTML = ""; return; }   // :empty hides it
     panel.innerHTML = `
-      <div class="mm-about-label" style="margin-bottom:14px">${achievements.length} Achievement${achievements.length === 1 ? "" : "s"} Unlocked</div>
-      <div class="mm-ach-grid">
+      <div class="mm-about-label">Badges · ${achievements.length} earned</div>
+      <div class="mm-badge-rail">
         ${achievements.map(row => {
           const ach   = ACH[row.achievement_id] || {};
           const aname = ach.name || row.achievement_id || "Achievement";
-          const adesc = ach.desc || "";
           const cat   = ACH_CAT[row.achievement_id] || "sessions";
           const col   = (_BADGE_PALETTE[cat] || _BADGE_PALETTE.sessions);
-          const badge = achBadgeSVG(row.achievement_id, 46);
-          return `<div class="mm-ach-card" style="background:${col[0]}10;border-color:${col[1]}33">
-            <span class="feed-ach-icon" style="--g0:${col[0]}26;--g1:${col[1]}66;--g2:${col[1]}">${badge}</span>
-            <div class="mm-ach-card-name" style="color:${col[2]}">${escHtml(aname)}</div>
-            ${adesc ? `<div class="mm-ach-card-desc">${escHtml(adesc)}</div>` : ""}
-            <div class="mm-ach-card-date">${relativeTime(row.earned_at)}</div>
-          </div>`;
+          const badge = achBadgeSVG(row.achievement_id, 34);
+          return `<span class="feed-ach-icon" data-tip="${escHtml(aname)}" style="--g0:${col[0]}26;--g1:${col[1]}66;--g2:${col[1]}">${badge}</span>`;
         }).join("")}
       </div>`;
   }
@@ -779,8 +768,8 @@
   }
 
   async function loadMemberActivity(more) {
-    if (!_mmKey) return;
-    const panel = document.getElementById("mm-panel-activity");
+    if (!_mmKey || _mmFeed !== "activity") return;
+    const panel = document.getElementById("mm-feed");
     if (!more) {
       if (panel.querySelector(".mm-list")) { if (!_mmActDone) _mmObserve(panel, "activity"); return; }
       _mmActOffset = 0; _mmActDone = false; _mmActSessions = []; _mmActAch = [];
@@ -806,14 +795,20 @@
     if (!_mmActDone) _mmObserve(panel, "activity");
   }
 
-  function switchTab(tab, btn) {
-    document.querySelectorAll(".member-modal-tab").forEach(b => b.classList.remove("active"));
-    document.querySelectorAll(".member-modal-panel").forEach(p => p.classList.remove("active"));
-    if (btn) btn.classList.add("active");
-    document.getElementById(`mm-panel-${tab}`).classList.add("active");
-    if (tab === "achievements") loadMemberAchievements();
-    if (tab === "posts")       loadMemberPosts();
-    if (tab === "activity")    loadMemberActivity();
+  function switchFeed(kind) {
+    if (kind !== "posts" && kind !== "activity") return;
+    _mmFeed = kind;
+    document.querySelectorAll(".mm-seg-btn").forEach(b => b.classList.toggle("active", b.getAttribute("data-mm-feed") === kind));
+    if (_mmIO) { _mmIO.disconnect(); _mmIO = null; }
+    const feed = document.getElementById("mm-feed");
+    if (feed) feed.innerHTML = `<div class="mm-tab-loading"><div class="loading-spinner" style="margin:0 auto 10px"></div>Loading…</div>`;
+    if (kind === "posts") {
+      _mmPostsOffset = 0; _mmPostsDone = false; _mmPostsLoading = false;
+      loadMemberPosts();
+    } else {
+      _mmActOffset = 0; _mmActDone = false; _mmActLoading = false; _mmActSessions = []; _mmActAch = [];
+      loadMemberActivity();
+    }
   }
 
   function close(e) {
@@ -840,48 +835,42 @@
       avatarEl.innerHTML = `<div class="member-modal-avatar-initials${fClass}" style="background:${col.bg};color:${col.fg}">${_memberInitials(name)}</div>${tickSvg}`;
     }
     document.getElementById("mm-name").textContent = name;
-    document.getElementById("mm-badge").innerHTML = "";
-    document.getElementById("mm-since").innerHTML = "";
-    document.getElementById("mm-headline").textContent = m.headline || "";
 
-    // One calm meta line under the name: role, location, joined. No pills, no
-    // tints. The only solid hit in the hero is the founding ring, so the name leads.
+    // Calm meta under the name on the ink panel: role (non-founding), location, joined.
     const since = _mmMemberSince(m);
     let metaHTML = "";
-    if (m.badge && !isFounding) metaHTML += `<div class="member-modal-meta-item"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>${escHtml(m.badge)}</div>`;
-    if (m.location)   metaHTML += `<div class="member-modal-meta-item"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>${escHtml(m.location)}</div>`;
-    if (since)        metaHTML += `<div class="member-modal-meta-item"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>Joined ${escHtml(since)}</div>`;
+    if (m.badge && !isFounding) metaHTML += `<div class="member-modal-meta-item"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>${escHtml(m.badge)}</div>`;
+    if (m.location)   metaHTML += `<div class="member-modal-meta-item"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>${escHtml(m.location)}</div>`;
+    if (since)        metaHTML += `<div class="member-modal-meta-item"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>Joined ${escHtml(since)}</div>`;
     document.getElementById("mm-meta").innerHTML = metaHTML;
 
-    let aboutHTML = "";
-    // App-style stats strip (filled async by _loadStats); skeleton dashes first.
-    aboutHTML += `<div class="mm-stats" id="mm-stats">` +
-      _MM_STAT_META.map(m => _mmStatTileHTML(m, `<div class="mm-stat-num mm-stat-skeleton">–</div>`)).join("") +
-      `</div>`;
-    // "Now learning" — filled async by _loadStats; hidden until it has pieces.
-    aboutHTML += `<div class="mm-learning-sec" id="mm-learning" style="display:none"></div>`;
-    if (m.bio) aboutHTML += `<div class="mm-about-section"><div class="mm-about-label">About</div><div class="mm-bio">${escHtml(m.bio).replace(/\n/g,"<br>")}</div></div>`;
+    // Record band (streak chip + stat list) is filled async by _loadStats.
+    document.getElementById("mm-streak").innerHTML = "";
+    document.getElementById("mm-stats").innerHTML = "";
+
+    // Social links as compact icon buttons — only those a member actually set.
     let socialLinks = "";
-    if (m.website)   socialLinks += `<a href="${m.website.startsWith("http") ? m.website : "https://"+m.website}" target="_blank" rel="noopener"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>Website</a>`;
-    if (m.instagram) socialLinks += `<a href="https://instagram.com/${encodeURIComponent(m.instagram)}" target="_blank" rel="noopener"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="20" height="20" rx="5" ry="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="0" fill="currentColor" stroke="none"/><circle cx="17.5" cy="6.5" r="1.5" fill="currentColor" stroke="none"/></svg>Instagram</a>`;
-    if (m.twitter)   socialLinks += `<a href="https://x.com/${encodeURIComponent(m.twitter)}" target="_blank" rel="noopener"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-4.714-6.231-5.401 6.231H2.746l7.73-8.835L1.254 2.25H8.08l4.253 5.622 5.911-5.622Zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg>X / Twitter</a>`;
-    if (m.youtube)   socialLinks += `<a href="${m.youtube.startsWith("http") ? m.youtube : "https://"+m.youtube}" target="_blank" rel="noopener"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"/></svg>YouTube</a>`;
-    if (socialLinks) aboutHTML += `<div class="mm-about-section"><div class="mm-about-label">Links</div><div class="mm-social-links">${socialLinks}</div></div>`;
-    if (!aboutHTML)  aboutHTML  = _mmEmptyState('<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>', "No profile details yet");
-    document.getElementById("mm-panel-about").innerHTML = aboutHTML;
+    if (m.website)   socialLinks += `<a href="${m.website.startsWith("http") ? m.website : "https://"+m.website}" target="_blank" rel="noopener" aria-label="Website"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg></a>`;
+    if (m.instagram) socialLinks += `<a href="https://instagram.com/${encodeURIComponent(m.instagram)}" target="_blank" rel="noopener" aria-label="Instagram"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="20" height="20" rx="5" ry="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1.5" fill="currentColor" stroke="none"/></svg></a>`;
+    if (m.twitter)   socialLinks += `<a href="https://x.com/${encodeURIComponent(m.twitter)}" target="_blank" rel="noopener" aria-label="X"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-4.714-6.231-5.401 6.231H2.746l7.73-8.835L1.254 2.25H8.08l4.253 5.622 5.911-5.622Zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg></a>`;
+    if (m.youtube)   socialLinks += `<a href="${m.youtube.startsWith("http") ? m.youtube : "https://"+m.youtube}" target="_blank" rel="noopener" aria-label="YouTube"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"/></svg></a>`;
+    document.getElementById("mm-social").innerHTML = socialLinks;
 
-    document.getElementById("mm-panel-achievements").innerHTML = `<div class="mm-tab-loading"><div class="loading-spinner" style="margin:0 auto 10px"></div>Loading achievements…</div>`;
-    document.getElementById("mm-panel-posts").innerHTML        = `<div class="mm-tab-loading"><div class="loading-spinner" style="margin:0 auto 10px"></div>Loading posts…</div>`;
-    document.getElementById("mm-panel-activity").innerHTML     = `<div class="mm-tab-loading"><div class="loading-spinner" style="margin:0 auto 10px"></div>Loading activity…</div>`;
+    // Content pane. Now playing + badges are filled async; bio is the member's words.
+    document.getElementById("mm-learning").innerHTML = "";
+    document.getElementById("mm-learning").style.display = "none";
+    document.getElementById("mm-bio-sec").innerHTML = m.bio
+      ? `<div class="mm-about-label">About</div><div class="mm-bio">${escHtml(m.bio).replace(/\n/g,"<br>")}</div>`
+      : "";
+    document.getElementById("mm-badges").innerHTML = "";
 
-    document.querySelectorAll(".member-modal-tab").forEach((b, i) => b.classList.toggle("active", i === 0));
-    document.querySelectorAll(".member-modal-panel").forEach(p => p.classList.remove("active"));
-    document.getElementById("mm-panel-about").classList.add("active");
+    // Feed defaults to Posts; reset the toggle and show a loader until it fills.
+    _mmFeed = "posts";
+    document.querySelectorAll(".mm-seg-btn").forEach(b => b.classList.toggle("active", b.getAttribute("data-mm-feed") === "posts"));
+    document.getElementById("mm-feed").innerHTML = `<div class="mm-tab-loading"><div class="loading-spinner" style="margin:0 auto 10px"></div>Loading posts…</div>`;
 
     // Reset premium-extra state for the newly opened member.
     _mmDayMin = {}; _mmStreak = { current: 0, best: 0 };
-    const _streakEl = document.getElementById("mm-streak");
-    if (_streakEl) _streakEl.innerHTML = "";
 
     _mmEmail = m.email || null;
     _mmKey   = m.member_key || null;
@@ -970,38 +959,47 @@
       _mmStreak = _computeStreaks(new Set(Object.keys(_mmDayMin).filter(d => _mmDayMin[d] > 0)));
     }
 
+    const totalH = totalMin >= 60 ? Math.round(totalMin / 60) : totalMin;
+    const unit = totalMin >= 60 ? "h" : "m";
+    const streak = _mmStreak.current || 0;
+    const hasRecord = streak > 0 || totalMin > 0 || pieceCount > 0 || achCount > 0;
+
+    // The record band (streak chip + stat list) collapses entirely for a brand-new
+    // member, so the identity panel never shows a dead streak or a row of zeros.
+    const recordEl = document.getElementById("mm-record");
+    if (recordEl) recordEl.style.display = hasRecord ? "" : "none";
+
+    // Streak chip (gold) — the one solid hit, shown only when the streak is live.
+    const streakEl = document.getElementById("mm-streak");
+    if (streakEl) streakEl.innerHTML = streak > 0 ? _streakChipHTML(streak) : "";
+
+    // Stat list: Practised / Pieces / Badges, as label/value rows on the ink panel.
     const wrap = document.getElementById("mm-stats");
     if (wrap) {
-      const totalH = totalMin >= 60 ? Math.round(totalMin / 60) : totalMin;
-      const unit = totalMin >= 60 ? "h" : "m";
-      const streak = _mmStreak.current || 0;
-      // Nothing earned yet -> show nothing, never a row of zeros.
-      if (!(streak > 0 || totalMin > 0 || pieceCount > 0 || achCount > 0)) {
-        wrap.style.display = "none";
+      if (!hasRecord) {
+        wrap.innerHTML = "";
       } else {
-        wrap.innerHTML = _MM_STAT_META.map(m => _mmStatTileHTML(m, `<div class="mm-stat-num">0</div>`)).join("");
-        const nums = wrap.querySelectorAll(".mm-stat-num");
-        _animateStat(nums[0], streak, "");
-        _animateStat(nums[1], totalH, `<small>${unit}</small>`);
-        _animateStat(nums[2], pieceCount, "");
-        _animateStat(nums[3], achCount, "");
-        // A zero reads quiet (muted), not like a failed load.
-        nums[0].classList.toggle("is-zero", streak <= 0);
-        nums[1].classList.toggle("is-zero", totalMin <= 0);
-        nums[2].classList.toggle("is-zero", pieceCount <= 0);
-        nums[3].classList.toggle("is-zero", achCount <= 0);
+        const rows = [
+          { l: "Practised", zero: totalMin <= 0, suffix: `<small>${unit}</small>` },
+          { l: "Pieces",    zero: pieceCount <= 0, suffix: "" },
+          { l: "Badges",    zero: achCount <= 0, suffix: "" },
+        ];
+        wrap.innerHTML = rows.map(r =>
+          `<div class="mm-sl"><span class="mm-sl-l">${r.l}</span><span class="mm-sl-v${r.zero ? " is-zero" : ""}">0${r.suffix}</span></div>`
+        ).join("");
+        const vals = wrap.querySelectorAll(".mm-sl-v");
+        _animateStat(vals[0], totalH, `<small>${unit}</small>`);
+        _animateStat(vals[1], pieceCount, "");
+        _animateStat(vals[2], achCount, "");
       }
     }
-    // Streak now lives in the stat row, not as a separate hero chip.
-    const streakEl = document.getElementById("mm-streak");
-    if (streakEl) streakEl.innerHTML = "";
 
-    // "Now learning" — only shown when they have pieces in progress (celebrates, never empty).
+    // "Now playing" — only shown when they have pieces in progress (celebrates, never empty).
     const learnEl = document.getElementById("mm-learning");
     if (learnEl) {
       if (learning.length) {
         const note = `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3h-6z"/></svg>`;
-        learnEl.innerHTML = `<div class="mm-about-label">Now learning</div>` + learning.map(p => `
+        learnEl.innerHTML = `<div class="mm-about-label">Now playing</div>` + learning.map(p => `
           <div class="mm-learn-item">
             <span class="mm-learn-ico">${note}</span>
             <div style="min-width:0">
@@ -1043,13 +1041,15 @@
     const bd = document.getElementById("member-modal-backdrop");
     bd.style.display = "flex";
     document.body.style.overflow = "hidden";
-    const panels = document.querySelector(".member-modal-panels");
-    if (panels) panels.scrollTop = 0;
+    const main = document.querySelector(".mm-main");
+    if (main) main.scrollTop = 0;
     // Force the entrance animation to (re)play on every open. Clearing the inline
     // value falls back to the stylesheet, which is `none` under reduced-motion.
     const card = bd.querySelector(".member-modal");
     if (card) { card.style.animation = "none"; void card.offsetWidth; card.style.animation = ""; }
     _loadStats(m.member_key);
+    loadMemberBadges();     // earned-badge rail
+    loadMemberPosts();      // default feed (Posts)
   }
 
   /* ─────────────── delegated avatar click (capture phase) ──────────────────
@@ -1102,13 +1102,17 @@
     _tipTimer = setTimeout(_hideTip, 2200); // auto-dismiss (covers tap, where there's no mouseout)
   }
 
-  /* Modal's own controls (close + tabs), bound once on the injected shell. */
+  /* Modal's own controls (close + feed toggle), bound once on the injected shell. */
   function _onModalClick(e) {
     const backdrop = document.getElementById("member-modal-backdrop");
     if (e.target === backdrop) { close(e); return; }
     if (e.target.closest(".member-modal-close")) { close(); return; }
-    const tabBtn = e.target.closest(".member-modal-tab");
-    if (tabBtn) { switchTab(tabBtn.getAttribute("data-mm-tab"), tabBtn); return; }
+    const segBtn = e.target.closest(".mm-seg-btn");
+    if (segBtn) {
+      const kind = segBtn.getAttribute("data-mm-feed");
+      if (kind !== _mmFeed) switchFeed(kind);
+      return;
+    }
   }
 
   /* ───────────────────────────── public API ───────────────────────────────── */
@@ -1147,7 +1151,7 @@
   window.MemberModal = {
     open,
     close,
-    switchTab,
+    switchFeed,
     _postClick: function (id) { close(); _onPostClick(id); },
   };
 })();
