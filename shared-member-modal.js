@@ -72,6 +72,16 @@
   function _mmEmptyState(iconPaths, text) {
     return `<div class="mm-tab-empty"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${iconPaths}</svg><span>${escHtml(text)}</span></div>`;
   }
+  // About stat tiles — solid coloured icon chips, same language as the community
+  // side-rail "This week in the room" tiles.
+  const _MM_STAT_META = [
+    { lbl: "Practised",    bg: "#8b5cf6", fg: "#fff",     ic: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>' },
+    { lbl: "Pieces",       bg: "#3b82f6", fg: "#fff",     ic: '<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>' },
+    { lbl: "Achievements", bg: "#f5c518", fg: "#4a3500",  ic: '<circle cx="12" cy="8" r="6"/><path d="M15.477 12.89 17 22l-5-3-5 3 1.523-9.11"/>' },
+  ];
+  function _mmStatTileHTML(m, inner) {
+    return `<div class="mm-stat"><div class="mm-stat-ic" style="background:${m.bg};color:${m.fg}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${m.ic}</svg></div><div class="mm-stat-body">${inner}<div class="mm-stat-lbl">${m.lbl}</div></div></div>`;
+  }
 
   /* ───────────────────────── achievement catalogue ────────────────────────── */
   const ACH = {
@@ -336,11 +346,11 @@
   function achBadgeSVG(id,size=38){const _ti=ACH_TROPHY_IMG[id];if(_ti)return`<img src="${_ti}" width="${size}" height="${size}" alt="" draggable="false" loading="lazy" style="display:block;object-fit:contain;filter:drop-shadow(0 2px 4px rgba(30,18,4,.35))">`;const cat=ACH_CAT[id]||'sessions';const uid=++_bdgUID;const shape=_BADGE_CAT_SHAPE[cat]||'circle';const el=_BADGE_SHAPE[shape];const pal=_BADGE_PALETTE[cat]||_BADGE_PALETTE.sessions;const catIds=ACH_CAT_ORDER[cat]||[id];const ti=Math.max(0,catIds.indexOf(id));const t=catIds.length>1?ti/(catIds.length-1):0;const topC=t<=0.5?_lerpHex(pal[0],pal[1],t*2):pal[1];const botC=t<=0.5?pal[2]:_lerpHex(pal[2],pal[1],(1-t)*2);const iconPaths=ACH_ICON_MAP[id]||_AI.STAR;return`<svg viewBox="0 0 54 54" width="${size}" height="${size}" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="smmg${uid}" x1="27" y1="2" x2="27" y2="52" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="${topC}"/><stop offset="100%" stop-color="${botC}"/></linearGradient></defs>${el} fill="url(#smmg${uid})" stroke="rgba(0,0,0,.18)" stroke-width="1.5"/>${_BADGE_SHINE[shape]}<g transform="translate(15,15)"><svg viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,.95)" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" width="24" height="24">${iconPaths}</svg></g></svg>`;}
 
   const POST_TYPES = {
-    progress:    { label: "Share Your Progress", short: "Progress",     color: "#10b981", bg: "rgba(16,185,129,.15)",  border: "rgba(16,185,129,.3)"  },
-    feedback:    { label: "Get Feedback",         short: "Feedback",     color: "#f5c518", bg: "rgba(245,197,24,.12)",  border: "rgba(245,197,24,.3)"  },
-    question:    { label: "Ask a Question",       short: "Question",     color: "#60a5fa", bg: "rgba(96,165,250,.15)",  border: "rgba(96,165,250,.3)"  },
-    post:        { label: "Just Post",            short: "Post",         color: "#9ca3af", bg: "rgba(156,163,175,.1)",  border: "rgba(156,163,175,.22)" },
-    practice_log:{ label: "Practice Log",         short: "Practice Log", color: "#a78bfa", bg: "rgba(167,139,250,.12)", border: "rgba(167,139,250,.3)" }
+    progress:    { label: "Share Your Progress", short: "Progress",     color: "#10b981", bg: "rgba(16,185,129,.15)",  border: "rgba(16,185,129,.3)",  badgeBg: "#059669", badgeFg: "#ffffff" },
+    feedback:    { label: "Get Feedback",         short: "Feedback",     color: "#f5c518", bg: "rgba(245,197,24,.12)",  border: "rgba(245,197,24,.3)",  badgeBg: "#f5c518", badgeFg: "#4a3500" },
+    question:    { label: "Ask a Question",       short: "Question",     color: "#60a5fa", bg: "rgba(96,165,250,.15)",  border: "rgba(96,165,250,.3)",  badgeBg: "#3b82f6", badgeFg: "#ffffff" },
+    post:        { label: "Just Post",            short: "Post",         color: "#db2777", bg: "rgba(219,39,119,.12)",  border: "rgba(219,39,119,.28)", badgeBg: "#db2777", badgeFg: "#ffffff" },
+    practice_log:{ label: "Practice Log",         short: "Practice Log", color: "#a78bfa", bg: "rgba(167,139,250,.12)", border: "rgba(167,139,250,.3)", badgeBg: "#8b5cf6", badgeFg: "#ffffff" }
   };
 
   /* ───────────────────────────── injected CSS ─────────────────────────────── */
@@ -451,10 +461,17 @@
     .mm-stats { display: flex; gap: 9px; margin-bottom: 20px; }
     .mm-stat {
       flex: 1; min-width: 0; text-align: center;
+      display: flex; flex-direction: column; align-items: center; gap: 8px;
       background: var(--surface-2); border: 1px solid var(--border);
-      border-radius: 12px; padding: 13px 8px 11px;
+      border-radius: 12px; padding: 14px 8px 12px;
     }
-    .mm-stat-num { font-size: 1.18rem; font-weight: 800; color: var(--text); line-height: 1.05; letter-spacing: -.01em; }
+    .mm-stat-ic {
+      width: 32px; height: 32px; border-radius: 9px; flex-shrink: 0;
+      display: flex; align-items: center; justify-content: center; color: #fff;
+    }
+    .mm-stat-ic svg { width: 17px; height: 17px; }
+    .mm-stat-body { min-width: 0; }
+    .mm-stat-num { font-size: 1.18rem; font-weight: 800; color: var(--text); line-height: 1.05; letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
     .mm-stat-num small { font-size: 0.72rem; font-weight: 800; }
     /* Zero reads quiet, not like a failed load. */
     .mm-stat-num.is-zero { color: var(--text-muted); font-weight: 700; opacity: .65; }
@@ -464,17 +481,17 @@
     .member-modal-streak { margin-top: 9px; min-height: 0; }
     .mm-streak-chip {
       display: inline-flex; align-items: center; gap: 5px;
-      font-size: 0.74rem; font-weight: 700; color: #b45309;
-      background: linear-gradient(180deg, #fff6e0, #fdeaca);
-      border: 1px solid #f2d488; border-radius: 8px; padding: 3px 11px 3px 9px;
+      font-size: 0.74rem; font-weight: 700; color: #4a3500;
+      background: #f5c518; border: 1px solid transparent;
+      border-radius: 8px; padding: 4px 11px 4px 9px;
     }
-    .mm-streak-chip svg { color: #f59e0b; flex-shrink: 0; }
-    .mm-streak-chip b { color: #92400e; font-weight: 800; }
+    .mm-streak-chip svg { color: #4a3500; flex-shrink: 0; }
+    .mm-streak-chip b { color: #4a3500; font-weight: 800; }
     /* "Now learning" preview (About tab) */
     .mm-learning-sec { margin-bottom: 22px; }
     .mm-learn-item { display: flex; align-items: center; gap: 11px; padding: 9px 0; border-bottom: 1px solid var(--border); }
     .mm-learn-item:last-child { border-bottom: none; }
-    .mm-learn-ico { width: 32px; height: 32px; border-radius: 9px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; color: #b8860b; background: linear-gradient(180deg, #fdf3d6, #fbe9b8); }
+    .mm-learn-ico { width: 32px; height: 32px; border-radius: 8px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; color: #fff; background: #8b5cf6; }
     .mm-learn-ico svg { width: 16px; height: 16px; }
     .mm-learn-title { font-size: 0.88rem; font-weight: 600; color: var(--text); line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .mm-learn-comp { font-size: 0.76rem; color: var(--text-muted); margin-top: 1px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -667,7 +684,7 @@
   function _mmPostItemHTML(p) {
     const pt = POST_TYPES[p.type];
     const badge = pt
-      ? `<span class="post-type-badge" style="color:${pt.color};background:${pt.bg};border-color:${pt.border}">${escHtml(pt.short || pt.label)}</span>`
+      ? `<span class="post-type-badge" style="color:${pt.badgeFg||pt.color};background:${pt.badgeBg||pt.bg};border-color:transparent">${escHtml(pt.short || pt.label)}</span>`
       : "";
     const title = p.title ? `<div class="mm-post-title">${escHtml(p.title)}</div>` : "";
     let body = p.content ? `<div class="mm-post-preview">${escHtml(p.content)}</div>` : "";
@@ -854,11 +871,9 @@
 
     let aboutHTML = "";
     // App-style stats strip (filled async by _loadStats); skeleton dashes first.
-    aboutHTML += `<div class="mm-stats" id="mm-stats">
-      <div class="mm-stat"><div class="mm-stat-num mm-stat-skeleton">–</div><div class="mm-stat-lbl">Practised</div></div>
-      <div class="mm-stat"><div class="mm-stat-num mm-stat-skeleton">–</div><div class="mm-stat-lbl">Pieces</div></div>
-      <div class="mm-stat"><div class="mm-stat-num mm-stat-skeleton">–</div><div class="mm-stat-lbl">Achievements</div></div>
-    </div>`;
+    aboutHTML += `<div class="mm-stats" id="mm-stats">` +
+      _MM_STAT_META.map(m => _mmStatTileHTML(m, `<div class="mm-stat-num mm-stat-skeleton">–</div>`)).join("") +
+      `</div>`;
     // "Now learning" — filled async by _loadStats; hidden until it has pieces.
     aboutHTML += `<div class="mm-learning-sec" id="mm-learning" style="display:none"></div>`;
     if (m.bio) aboutHTML += `<div class="mm-about-section"><div class="mm-bio">${escHtml(m.bio).replace(/\n/g,"<br>")}</div></div>`;
@@ -975,8 +990,7 @@
     if (wrap) {
       const totalH = totalMin >= 60 ? Math.round(totalMin / 60) : totalMin;
       const unit = totalMin >= 60 ? "h" : "m";
-      const tile = (lbl) => `<div class="mm-stat"><div class="mm-stat-num">0</div><div class="mm-stat-lbl">${lbl}</div></div>`;
-      wrap.innerHTML = tile("Practised") + tile("Pieces") + tile("Achievements");
+      wrap.innerHTML = _MM_STAT_META.map(m => _mmStatTileHTML(m, `<div class="mm-stat-num">0</div>`)).join("");
       const nums = wrap.querySelectorAll(".mm-stat-num");
       _animateStat(nums[0], totalH, `<small>${unit}</small>`);
       _animateStat(nums[1], pieceCount, "");
