@@ -316,6 +316,34 @@ if (!window.__showAsk && SH_SUBNAV.hub) {
     @media (max-width: 768px), (orientation: portrait) and (max-width: 1024px) {
       .sh-primary-nav { display: none; }
       .sh-hdr-left { flex: 1; gap: 0; }
+      /* Glass top bar on mobile. Ported verbatim from the new dashboard's
+         body.nd-on treatment so every page's mobile chrome is the NEW nav, not
+         the old solid bar: a frosted bar that fades to transparent so content
+         scrolls behind it. Border/shadow off; sticky so the blur reads. */
+      html.sh-glass-nav #app-header {
+        position: sticky; top: 0; z-index: 400;
+        border-bottom: none; box-shadow: none;
+        background: linear-gradient(180deg, rgba(11,11,14,.92), rgba(11,11,14,.5) 72%, transparent);
+        -webkit-backdrop-filter: blur(13px);
+        backdrop-filter: blur(13px);
+      }
+      /* When the hub sub-nav follows the header, the header must NOT fade at its
+         base: it stays solid so it meets the sub-nav with no see-through seam.
+         The sub-nav then carries the fade into the content (see .sh-subnav-ph). */
+      html.sh-glass-nav #app-header.sh-hdr-has-subnav {
+        background: rgba(11,11,14,.92);
+      }
+      /* Light (non-glass) pages that show the sub-nav: the sub-nav is a solid
+         dark bar, so the header must match it — a dark sub-nav under a light
+         header looks broken. Make the header a solid dark sticky bar too, so
+         header + sub-nav read as one dark nav block over the light content.
+         (Glass pages are handled by the html.sh-glass-nav rules above, which
+         out-specify this one.) */
+      #app-header.sh-hdr-has-subnav {
+        position: sticky; top: 0; z-index: 400;
+        background: #141414;
+        border-bottom: none; box-shadow: none;
+      }
     }
     /* On a phone the header and the sub-nav are one piece of chrome, so the
        brand row should not sit in 13px of air above and below: that gap was
@@ -355,11 +383,20 @@ if (!window.__showAsk && SH_SUBNAV.hub) {
         display: flex;
         position: fixed;
         bottom: 0; left: 0; right: 0;
-        background: #141414;            /* solid neutral dark — uniform on every page */
+        background: #141414;            /* solid default — community keeps this */
         border-top: 1px solid rgba(255,255,255,.08);
         box-shadow: 0 -6px 20px -12px rgba(0,0,0,.5);
         padding-bottom: env(safe-area-inset-bottom, 0px);
         z-index: 500;
+      }
+      /* Glass bottom bar on glass-nav sections, ported from the dashboard's
+         body.nd-on treatment to match the top bar: frosted, fading up into
+         transparency. Community is excluded (no .sh-glass-nav) and stays solid. */
+      html.sh-glass-nav #sh-mob-bottom-bar {
+        background: linear-gradient(0deg, rgba(11,11,14,.96), rgba(11,11,14,.68) 72%, transparent);
+        -webkit-backdrop-filter: blur(13px);
+        backdrop-filter: blur(13px);
+        border-top: none;
       }
       /* Hide the bottom nav while the on-screen keyboard is up — otherwise the
          fixed bar floats above the keyboard with a visible gap when you scroll. */
@@ -414,7 +451,7 @@ if (!window.__showAsk && SH_SUBNAV.hub) {
       #sh-mob-subnav {
         display: none;  /* floating-header redesign: sub-nav moves into page content per section */
         position: sticky;
-        top: 0;
+        top: 44px;  /* sits just below the sticky 44px top header */
         left: 0; right: 0;
         /* 44px, not 54. The bar was half again as tall as it needed to be and
            that height was the single biggest piece of space above the fold on
@@ -518,11 +555,20 @@ if (!window.__showAsk && SH_SUBNAV.hub) {
       /* ── Placeholder hub bar: translucent glass, tabs spread evenly across the
          top. Interim look until the per-page in-content sub-nav lands with the
          new dashboard. .sh-subnav-ph is added by _updateNav for the hub bar only. ── */
+      /* Default sub-nav = dark SOLID bar. Light pages (feedback etc.) show it over
+         light content, so it stays a solid dark strip, not glass. */
       #sh-mob-subnav.sh-subnav-ph {
-        background: rgba(18,18,18,.5);
-        -webkit-backdrop-filter: blur(16px) saturate(140%);
-        backdrop-filter: blur(16px) saturate(140%);
+        background: #141414;
         border-bottom: 1px solid rgba(255,255,255,.08);
+      }
+      /* On the dark glass pages the sub-nav takes the header's exact glass (same
+         gradient, opacity, blur) and drops its border so header + sub-nav read as
+         one panel that carries the fade down into the content. */
+      html.sh-glass-nav #sh-mob-subnav.sh-subnav-ph {
+        background: linear-gradient(180deg, rgba(11,11,14,.92), rgba(11,11,14,.5) 72%, transparent);
+        -webkit-backdrop-filter: blur(13px);
+        backdrop-filter: blur(13px);
+        border-bottom: none;
       }
       #sh-mob-subnav.sh-subnav-ph .sh-mob-subnav-scroll {
         justify-content: space-around;
@@ -2733,6 +2779,21 @@ window.initSharedHeader = function({ db, myEmail, myName, isAdmin, activePage = 
   }
   activePage = _resolveSection();
 
+  // Glass mobile chrome applies only to the DARK pages. Light pages (billing,
+  // feedback, privacy, What's New, profile, focus, content-feed, chat...) and
+  // community keep their plain chrome; a dark glass bar would clash over light
+  // content. This is an explicit allowlist of the dark pages, matched on the
+  // file's base name so it survives Netlify's .html-stripped pretty URLs and any
+  // ?query. The class gates the glass CSS; without it the header/bottom bar fall
+  // back to the plain solid defaults (and a sub-nav renders dark/solid).
+  var _pageBase = (location.pathname.replace(/\/+$/, "").split("/").pop() || "").replace(/\.html$/i, "").toLowerCase();
+  var SH_GLASS_PAGES = ["clinic-booking", "courses", "events", "learn", "practice-log", "resources", "tools"];
+  if (SH_GLASS_PAGES.indexOf(_pageBase) !== -1) {
+    document.documentElement.classList.add("sh-glass-nav");
+  } else {
+    document.documentElement.classList.remove("sh-glass-nav");
+  }
+
   // Show header
   const header = document.getElementById("app-header");
   if (header) header.style.display = "";
@@ -2950,11 +3011,16 @@ window.initSharedHeader = function({ db, myEmail, myName, isAdmin, activePage = 
     // window._shSuppressSubnav = true before this runs (the dashboard does, via
     // its .nd-subnav). Desktop is untouched: the sidebar accordion hides this bar
     // there with !important, which an inline display can't override.
+    var _hdrEl = document.getElementById("app-header");
     if (section === "hub" && !window._shSuppressSubnav) {
       subNav.style.display = "block";
       subNav.classList.add("sh-subnav-ph");
+      // Header stops fading at its own base so it meets the sub-nav seamlessly;
+      // the sub-nav carries the fade into the content below (one glass panel).
+      if (_hdrEl) _hdrEl.classList.add("sh-hdr-has-subnav");
     } else {
       subNav.classList.remove("sh-subnav-ph");
+      if (_hdrEl) _hdrEl.classList.remove("sh-hdr-has-subnav");
     }
     const anyActive = pills.some(p => _pillIsActive(p.href));
     subNav.innerHTML = `<div class="sh-mob-subnav-scroll">${pills.map((p, i) => {
