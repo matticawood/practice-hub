@@ -72,15 +72,15 @@
   function _mmEmptyState(iconPaths, text) {
     return `<div class="mm-tab-empty"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${iconPaths}</svg><span>${escHtml(text)}</span></div>`;
   }
-  // About stat tiles — solid coloured icon chips, same language as the community
-  // side-rail "This week in the room" tiles.
+  // Track-record stats shown as a clean number row. Streak is the gold anchor.
   const _MM_STAT_META = [
-    { lbl: "Practised",    bg: "#8b5cf6", fg: "#fff",     ic: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>' },
-    { lbl: "Pieces",       bg: "#3b82f6", fg: "#fff",     ic: '<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>' },
-    { lbl: "Achievements", bg: "#f5c518", fg: "#4a3500",  ic: '<circle cx="12" cy="8" r="6"/><path d="M15.477 12.89 17 22l-5-3-5 3 1.523-9.11"/>' },
+    { lbl: "Day streak", anchor: true },
+    { lbl: "Practised" },
+    { lbl: "Pieces" },
+    { lbl: "Badges" },
   ];
   function _mmStatTileHTML(m, inner) {
-    return `<div class="mm-stat"><div class="mm-stat-ic" style="background:${m.bg};color:${m.fg}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${m.ic}</svg></div><div class="mm-stat-body">${inner}<div class="mm-stat-lbl">${m.lbl}</div></div></div>`;
+    return `<div class="mm-stat${m.anchor ? " is-anchor" : ""}">${inner}<div class="mm-stat-lbl">${m.lbl}</div></div>`;
   }
 
   /* ───────────────────────── achievement catalogue ────────────────────────── */
@@ -383,8 +383,9 @@
       display: flex; flex-direction: column; align-items: center; text-align: center; gap: 5px;
       padding: 30px 24px 20px;
       border-bottom: 1px solid var(--border); flex-shrink: 0;
-      background: linear-gradient(180deg, var(--mm-tint, var(--surface-2)) 0%, var(--surface) 76%);
+      background: var(--surface);
     }
+    #mm-badge:empty, #mm-since:empty, #mm-streak:empty { display: none; }
     #mm-avatar { position: relative; display: inline-block; flex-shrink: 0; }
     .member-modal-avatar, .member-modal-avatar-initials {
       width: 84px; height: 84px; border-radius: 50%; display: block;
@@ -456,26 +457,23 @@
       text-transform: uppercase; letter-spacing: .09em; margin-bottom: 10px;
     }
     .mm-about-value { font-size: 0.9rem; color: var(--text-muted); line-height: 1.7; font-weight: 400; }
-    /* App-style stats strip — gives the About tab structure so it reads like a
-       profile screen, not a document. Neutral surface tiles (not a tinted box). */
-    .mm-stats { display: flex; gap: 9px; margin-bottom: 20px; }
+    /* Track record at a glance: a clean row of numbers on white, separated by
+       space not lines. Colour is spent on ONE anchor, the streak (gold), so the
+       eye lands on the dedication signal first. The rest stay neutral. */
+    .mm-stats { display: flex; justify-content: space-between; gap: 6px; margin: 2px 2px 24px; }
     .mm-stat {
       flex: 1; min-width: 0; text-align: center;
-      display: flex; flex-direction: column; align-items: center; gap: 8px;
-      background: var(--surface-2); border: 1px solid var(--border);
-      border-radius: 12px; padding: 14px 8px 12px;
+      display: flex; flex-direction: column; align-items: center; gap: 6px;
     }
-    .mm-stat-ic {
-      width: 32px; height: 32px; border-radius: 9px; flex-shrink: 0;
-      display: flex; align-items: center; justify-content: center; color: #fff;
+    .mm-stat-num {
+      font-size: 1.5rem; font-weight: 800; color: var(--text); line-height: 1;
+      letter-spacing: -.02em; font-variant-numeric: tabular-nums;
     }
-    .mm-stat-ic svg { width: 17px; height: 17px; }
-    .mm-stat-body { min-width: 0; }
-    .mm-stat-num { font-size: 1.18rem; font-weight: 800; color: var(--text); line-height: 1.05; letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
-    .mm-stat-num small { font-size: 0.72rem; font-weight: 800; }
+    .mm-stat-num small { font-size: 0.8rem; font-weight: 800; margin-left: 1px; }
+    .mm-stat.is-anchor .mm-stat-num { color: #a8842a; }
     /* Zero reads quiet, not like a failed load. */
-    .mm-stat-num.is-zero { color: var(--text-muted); font-weight: 700; opacity: .65; }
-    .mm-stat-lbl { font-size: 0.6rem; font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: .06em; margin-top: 5px; }
+    .mm-stat-num.is-zero { color: var(--text-muted); font-weight: 700; opacity: .55; }
+    .mm-stat-lbl { font-size: 0.58rem; font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: .06em; }
     .mm-stat-skeleton { color: var(--border); }
     /* Streak chip in the hero (current streak) */
     .member-modal-streak { margin-top: 9px; min-height: 0; }
@@ -495,21 +493,9 @@
     .mm-learn-ico svg { width: 16px; height: 16px; }
     .mm-learn-title { font-size: 0.88rem; font-weight: 600; color: var(--text); line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .mm-learn-comp { font-size: 0.76rem; color: var(--text-muted); margin-top: 1px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    /* Bio — a quote card in the same surface language as the stat tiles, with a
-       soft gold quotation mark so it reads as the member's own words, not a
-       document. Cohesive with the tiles above; gives the text an identity. */
+    /* Bio — the member's own words, so it reads as prose. Given room, not a box. */
     .mm-bio {
-      position: relative;
-      background: var(--surface-2); border: 1px solid var(--border); border-radius: 12px;
-      padding: 30px 18px 16px;
-      font-size: 0.9rem; color: var(--text); line-height: 1.62; font-weight: 400;
-    }
-    .mm-bio::before {
-      content: "\\201C";
-      position: absolute; top: 7px; left: 13px;
-      font-family: Georgia, "Times New Roman", serif;
-      font-size: 2.4rem; line-height: 1; color: var(--accent); opacity: .42;
-      pointer-events: none;
+      font-size: 0.92rem; color: var(--text); line-height: 1.7; font-weight: 400;
     }
     .mm-social-links { display: flex; gap: 8px; flex-wrap: wrap; }
     .mm-social-links a {
@@ -853,20 +839,18 @@
     } else {
       avatarEl.innerHTML = `<div class="member-modal-avatar-initials${fClass}" style="background:${col.bg};color:${col.fg}">${_memberInitials(name)}</div>${tickSvg}`;
     }
-    const heroEl = document.querySelector(".member-modal-hero");
-    if (heroEl) heroEl.style.setProperty("--mm-tint", m.avatar_url ? "var(--surface-2)" : col.bg);
-
     document.getElementById("mm-name").textContent = name;
-    document.getElementById("mm-badge").innerHTML = (m.badge && !isFounding) ? `<div class="member-modal-badge">${escHtml(m.badge)}</div>` : "";
-    const since = _mmMemberSince(m);
-    document.getElementById("mm-since").innerHTML = since
-      ? `<div class="member-modal-since"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>Member since ${escHtml(since)}</div>`
-      : "";
+    document.getElementById("mm-badge").innerHTML = "";
+    document.getElementById("mm-since").innerHTML = "";
     document.getElementById("mm-headline").textContent = m.headline || "";
 
+    // One calm meta line under the name: role, location, joined. No pills, no
+    // tints. The only solid hit in the hero is the founding ring, so the name leads.
+    const since = _mmMemberSince(m);
     let metaHTML = "";
+    if (m.badge && !isFounding) metaHTML += `<div class="member-modal-meta-item"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>${escHtml(m.badge)}</div>`;
     if (m.location)   metaHTML += `<div class="member-modal-meta-item"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>${escHtml(m.location)}</div>`;
-    if (m.instrument) metaHTML += `<div class="member-modal-meta-item"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M7 4v8M11 4v8M15 4v8M19 4v8"/></svg>${escHtml(m.instrument)}</div>`;
+    if (since)        metaHTML += `<div class="member-modal-meta-item"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>Joined ${escHtml(since)}</div>`;
     document.getElementById("mm-meta").innerHTML = metaHTML;
 
     let aboutHTML = "";
@@ -876,7 +860,7 @@
       `</div>`;
     // "Now learning" — filled async by _loadStats; hidden until it has pieces.
     aboutHTML += `<div class="mm-learning-sec" id="mm-learning" style="display:none"></div>`;
-    if (m.bio) aboutHTML += `<div class="mm-about-section"><div class="mm-bio">${escHtml(m.bio).replace(/\n/g,"<br>")}</div></div>`;
+    if (m.bio) aboutHTML += `<div class="mm-about-section"><div class="mm-about-label">About</div><div class="mm-bio">${escHtml(m.bio).replace(/\n/g,"<br>")}</div></div>`;
     let socialLinks = "";
     if (m.website)   socialLinks += `<a href="${m.website.startsWith("http") ? m.website : "https://"+m.website}" target="_blank" rel="noopener"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>Website</a>`;
     if (m.instagram) socialLinks += `<a href="https://instagram.com/${encodeURIComponent(m.instagram)}" target="_blank" rel="noopener"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="20" height="20" rx="5" ry="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="0" fill="currentColor" stroke="none"/><circle cx="17.5" cy="6.5" r="1.5" fill="currentColor" stroke="none"/></svg>Instagram</a>`;
@@ -990,18 +974,27 @@
     if (wrap) {
       const totalH = totalMin >= 60 ? Math.round(totalMin / 60) : totalMin;
       const unit = totalMin >= 60 ? "h" : "m";
-      wrap.innerHTML = _MM_STAT_META.map(m => _mmStatTileHTML(m, `<div class="mm-stat-num">0</div>`)).join("");
-      const nums = wrap.querySelectorAll(".mm-stat-num");
-      _animateStat(nums[0], totalH, `<small>${unit}</small>`);
-      _animateStat(nums[1], pieceCount, "");
-      _animateStat(nums[2], achCount, "");
-      // A zero reads quiet (muted), so an inactive member's strip doesn't look broken.
-      nums[0].classList.toggle("is-zero", totalMin <= 0);
-      nums[1].classList.toggle("is-zero", pieceCount <= 0);
-      nums[2].classList.toggle("is-zero", achCount <= 0);
+      const streak = _mmStreak.current || 0;
+      // Nothing earned yet -> show nothing, never a row of zeros.
+      if (!(streak > 0 || totalMin > 0 || pieceCount > 0 || achCount > 0)) {
+        wrap.style.display = "none";
+      } else {
+        wrap.innerHTML = _MM_STAT_META.map(m => _mmStatTileHTML(m, `<div class="mm-stat-num">0</div>`)).join("");
+        const nums = wrap.querySelectorAll(".mm-stat-num");
+        _animateStat(nums[0], streak, "");
+        _animateStat(nums[1], totalH, `<small>${unit}</small>`);
+        _animateStat(nums[2], pieceCount, "");
+        _animateStat(nums[3], achCount, "");
+        // A zero reads quiet (muted), not like a failed load.
+        nums[0].classList.toggle("is-zero", streak <= 0);
+        nums[1].classList.toggle("is-zero", totalMin <= 0);
+        nums[2].classList.toggle("is-zero", pieceCount <= 0);
+        nums[3].classList.toggle("is-zero", achCount <= 0);
+      }
     }
+    // Streak now lives in the stat row, not as a separate hero chip.
     const streakEl = document.getElementById("mm-streak");
-    if (streakEl) streakEl.innerHTML = _mmStreak.current >= 1 ? _streakChipHTML(_mmStreak.current) : "";
+    if (streakEl) streakEl.innerHTML = "";
 
     // "Now learning" — only shown when they have pieces in progress (celebrates, never empty).
     const learnEl = document.getElementById("mm-learning");
