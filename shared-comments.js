@@ -393,7 +393,7 @@
 
   async function _uploadToStorage(blob, filename) {
     const MAX_MB=500;
-    if (blob.size>MAX_MB*1024*1024) throw new Error(`"${filename}" is ${(blob.size/1024/1024).toFixed(0)} MB — files must be under ${MAX_MB} MB.`);
+    if (blob.size>MAX_MB*1024*1024) throw new Error(`"${filename}" is ${(blob.size/1024/1024).toFixed(0)} MB. Files must be under ${MAX_MB} MB.`);
     const email = _auth().email || 'user';
     const safe  = `${email}/${Date.now()}-${filename.replace(/[^a-z0-9._-]/gi,"_")}`;
     const { data, error } = await _db().storage.from(_bucket()).upload(safe, blob);
@@ -526,7 +526,7 @@
         if(s.playbackId&&s.assetStatus==="ready"){playbackId=s.playbackId;assetId=s.assetId;break;}
         if(s.status==="errored"||s.assetStatus==="errored") throw new Error("Mux reported an error processing the asset");
       }
-      if (!playbackId) throw new Error("Video processing timed out — try again");
+      if (!playbackId) throw new Error("Video processing timed out. Please try again.");
       if (onDone) onDone({type:"mux",playbackId,assetId,name:file.name});
     } catch(e) {
       console.error("[Mux]",e);
@@ -580,7 +580,7 @@
 
   function _setSendDisabled(key, disabled) {
     const btn=document.getElementById(`send-btn-${key}`);
-    if (btn) { btn.disabled=disabled; btn.title=disabled?"Please wait — video is processing…":""; }
+    if (btn) { btn.disabled=disabled; btn.title=disabled?"Please wait, the video is still processing…":""; }
   }
 
   function _closeExcept(key, except) {
@@ -675,7 +675,17 @@
       else if(m.type==="audio")   html+=`<div style="margin-top:6px;min-width:240px"><audio controls preload="metadata" style="width:100%;min-width:240px;border-radius:8px"><source src="${_escHtml(m.url)}" type="${_audioMimeType(m)}"></audio></div>`;
       else if(m.type==="youtube") html+=`<div style="margin-top:8px;width:min(480px,70vw);border-radius:8px;overflow:hidden;aspect-ratio:16/9"><iframe src="https://www.youtube.com/embed/${_escHtml(m.ytId)}" style="width:100%;height:100%;border:0;display:block" allowfullscreen loading="lazy"></iframe></div>`;
       else if(m.type==="vimeo")   html+=`<div style="margin-top:8px;width:min(480px,70vw);border-radius:8px;overflow:hidden;aspect-ratio:16/9"><iframe src="https://player.vimeo.com/video/${_escHtml(m.vimeoId)}" style="width:100%;height:100%;border:0;display:block" allowfullscreen loading="lazy"></iframe></div>`;
-      else if(m.type==="file")    html+=`<div style="margin-top:6px"><a href="${_escHtml(m.url)}" target="_blank" download="${_escHtml(m.name)}" style="display:inline-flex;align-items:center;gap:5px;font-size:.82rem;color:var(--text-muted);text-decoration:none;border:1px solid var(--border);border-radius:6px;padding:4px 10px"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline;vertical-align:middle;margin-right:4px"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>${_escHtml(m.name)}</a></div>`;
+      else if(m.type==="file"){
+        // Only link out to a real http(s)/relative URL. A crafted media object
+        // (e.g. a javascript:/data: URL sent straight to an RPC) must never become
+        // a clickable link; render the name as plain text instead.
+        const _fu = (/^https?:\/\//i.test(m.url||"") || String(m.url||"").startsWith("/")) ? m.url : "";
+        const _fInner = `<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline;vertical-align:middle;margin-right:4px"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>${_escHtml(m.name)}`;
+        const _fStyle = `display:inline-flex;align-items:center;gap:5px;font-size:.82rem;color:var(--text-muted);text-decoration:none;border:1px solid var(--border);border-radius:6px;padding:4px 10px`;
+        html += _fu
+          ? `<div style="margin-top:6px"><a href="${_escHtml(_fu)}" target="_blank" rel="noopener noreferrer" download="${_escHtml(m.name)}" style="${_fStyle}">${_fInner}</a></div>`
+          : `<div style="margin-top:6px"><span style="${_fStyle};cursor:default">${_fInner}</span></div>`;
+      }
     });
     return html;
   }
@@ -1152,7 +1162,7 @@
 
       const count=comments?.length||0;
       if(hdrEl)hdrEl.textContent=count===0?"Comments":`${count} Comment${count!==1?"s":""}`;
-      if(!count){listEl.innerHTML=`<div class="tc-comments-empty">No comments yet — be the first!</div>`;return;}
+      if(!count){listEl.innerHTML=`<div class="tc-comments-empty">No comments yet. Be the first.</div>`;return;}
       // Pre-load per-comment reactions so the heart buttons render with correct counts.
       await _loadCmtReactions(comments.map(c => c.id));
       // Track each comment's author + parentId for notification routing on reaction.
@@ -1494,6 +1504,19 @@
     // Read raw inline media array (for custom submit handlers — e.g. content-feed.html Post form)
     readMedia: (key) => (_inlineMedia[key] || []).slice(),
 
+    // Finalize staged media: uploads any blob items (images/files) to storage and
+    // returns the persisted media array. For custom submit handlers (e.g. ask.html).
+    uploadMedia: (key) => _uploadMedia(key),
+
+    // Render a persisted media array (images with lightbox, files, video) exactly
+    // as a comment/chat message renders it. For custom message views (e.g. ask.html).
+    renderMedia: (media) => _renderCommentMedia({ media: media }),
+
+    // The full composer attachment toolbar (image, file, video upload + embed,
+    // record video, voice memo, poll) with its hidden inputs and panels, for a
+    // given media key. For custom composers (e.g. ask.html owner thread reply).
+    toolbarHtml: (key) => _toolbarHtml(key),
+
     // Expose reaction state for external reads (e.g. to build avatars / counts)
     getReactionState: (parentId) => ({..._reactState(parentId)}),
     setReactionState: (parentId, data) => { _rxState[parentId]=data; },
@@ -1502,7 +1525,7 @@
   // ── Internal upload helpers ──────────────────────────────────────────────────
   async function _uploadMedia(key) {
     const media=_inlineMedia[key]||[];
-    if(media.some(m=>m._uploading)) throw new Error("A video is still uploading — please wait.");
+    if(media.some(m=>m._uploading)) throw new Error("A video is still uploading, please wait.");
     const result=[];
     for(const m of media){
       if(m.type==="mux")          result.push({type:"mux",playbackId:m.playbackId,assetId:m.assetId,name:m.name});

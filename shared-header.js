@@ -22,6 +22,27 @@
  * in _pillIsActive or the whole pill row highlights at once.
  */
 
+// ── Ask / credits visibility flag ───────────────────────────────────────────
+// Ask (and the credit store) is unfinished, so it is shown ONLY on the dev host
+// (or localhost); on app.matthewcawood.com and anywhere unknown it is hidden, so
+// shipping all of dev to prod never exposes it. To preview the hidden/prod state
+// while on dev, load any page with ?ask=off (persists); ?ask=on restores it. The
+// override can only FORCE-HIDE, never force-show, so prod can never be exposed.
+(function () {
+  if (typeof window.__showAsk !== "undefined") return;
+  var show = false;
+  try {
+    var p = new URLSearchParams(location.search);
+    if (p.get("ask") === "off") { try { localStorage.setItem("rm_ask_pref", "off"); } catch (e) {} }
+    if (p.get("ask") === "on")  { try { localStorage.removeItem("rm_ask_pref"); } catch (e) {} }
+    var pref = null; try { pref = localStorage.getItem("rm_ask_pref"); } catch (e) {}
+    var h = location.hostname;
+    var devHost = (h.indexOf("dev--") === 0) || h === "localhost" || h === "127.0.0.1";
+    show = devHost && pref !== "off";
+  } catch (e) { show = false; }
+  window.__showAsk = show;
+})();
+
 // ── Sub-nav data ──────────────────────────────────────────────────────────────
 const SH_SUBNAV = {
   /* "hub" is the internal key and stays one, because it is written into page
@@ -49,6 +70,9 @@ const SH_SUBNAV = {
        and a tab bar on the page moves between them. Nothing was removed: every
        one of them is still a click away, and every other route in still works. */
     { label: "Progress", href: "/practice-log.html?goto=stats" },
+    /* Ask: search the library, ask the room, or spend credits on private feedback
+       from Matt. The access-to-Matt surface. Page is built in a later phase. */
+    { label: "Ask", href: "/ask.html" },
   ],
   learn: [
     { label: "Library", href: "/learn.html" },
@@ -91,6 +115,11 @@ const SH_SUBNAV = {
   ],
 };
 
+// Drop the Ask menu item unless Ask is shown (see the visibility flag above).
+if (!window.__showAsk && SH_SUBNAV.hub) {
+  SH_SUBNAV.hub = SH_SUBNAV.hub.filter(function (i) { return i.href !== "/ask.html"; });
+}
+
 // ── CSS ───────────────────────────────────────────────────────────────────────
 (function() {
   const s = document.createElement("style");
@@ -120,7 +149,7 @@ const SH_SUBNAV = {
        marked the way it is everywhere else in the app: a gold indicator on the
        active item. This shows on desktop too, where the header sits over the
        page rather than over a sub-nav. */
-    #app-header { position: relative; z-index: 300; background: #141414; border-bottom: 0; padding: 0 !important; }
+    #app-header { position: relative; z-index: 300; background: transparent; border-bottom: 0; padding: 0 !important; }
     /* Header content shares the same centered container width as page content,
        so the logo lines up with the content's left edge and the account cluster
        with its right edge. */
@@ -177,17 +206,34 @@ const SH_SUBNAV = {
     body { --sh-sb-w: 0px; }
     @media (min-width: 1025px), (orientation: landscape) and (min-width: 769px) {
       body { padding-left: 244px; --sh-sb-w: 244px; }
+      /* Blended sidebar: no panel fill and no border, so it reads as part of the
+         page (the mock's clean look), with the nav up top and the account at the foot. */
       #sh-sidebar {
         display: flex; flex-direction: column;
         position: fixed; top: 0; left: 0; bottom: 0; width: 244px; z-index: 320;
-        background: #141414; border-right: 1px solid rgba(255,255,255,.08);
+        background: transparent; border-right: none;
       }
       .sh-sb-brand {
         display: flex; align-items: center; height: 59px; flex-shrink: 0;
-        padding: 0 22px; border-bottom: 1px solid rgba(255,255,255,.06);
+        padding: 0 22px;
       }
       .sh-sb-brand h1 { margin: 0; color: #f5f0e8; font-size: 1.12rem; font-weight: 700; letter-spacing: -.01em; white-space: nowrap; }
-      .sh-sb-nav { display: flex; flex-direction: column; gap: 3px; padding: 14px 12px; overflow-y: auto; }
+      .sh-sb-nav { display: flex; flex-direction: column; gap: 3px; padding: 14px 12px; overflow-y: auto; flex: 1 1 auto; }
+      /* Account foot: the member at the bottom-left, opening the account menu. */
+      .sh-sb-foot { margin-top: auto; flex-shrink: 0; padding: 12px; position: relative; }
+      .sh-sb-foot-acct { display: flex; align-items: center; gap: 11px; width: 100%; padding: 8px 10px; border: 0; border-radius: 12px; background: transparent; color: inherit; cursor: pointer; text-align: left; font-family: inherit; }
+      .sh-sb-foot-acct:hover { background: rgba(255,255,255,.06); }
+      .sh-sb-foot-acct .sh-avatar { width: 34px; height: 34px; border-radius: 50%; flex: none; display: grid; place-items: center; font-size: .78rem; font-weight: 600; overflow: hidden; }
+      .sh-sb-foot-info { display: flex; flex-direction: column; min-width: 0; }
+      .sh-sb-foot-name { font-size: .85rem; font-weight: 600; color: #f2ede2; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .sh-sb-foot-role { font-size: .72rem; color: #8a847a; line-height: 1.2; }
+      /* The account menu pops up from the foot (moved here on desktop). */
+      .sh-sb-foot .sh-user-menu { top: auto; bottom: calc(100% + 8px); left: 10px; right: auto; transform-origin: bottom left; transform: translateY(6px) scale(.98); }
+      .sh-sb-foot .sh-user-menu.open { transform: translateY(0) scale(1); }
+      /* The account lives in the sidebar now, so the desktop top bar sheds its
+         avatar and email and becomes a slim transparent utility (search, bell). */
+      #app-header { background: transparent !important; border-bottom: none !important; }
+      #app-header .sh-avatar-wrap, #app-header #header-email { display: none !important; }
       .sh-sb-item {
         display: flex; align-items: center; gap: 12px;
         padding: 9px 13px; border-radius: 9px;
@@ -197,24 +243,25 @@ const SH_SUBNAV = {
       }
       .sh-sb-item svg { width: 18px; height: 18px; flex-shrink: 0; }
       .sh-sb-item:hover:not(.active) { background: rgba(255,255,255,.06); color: #f2ede2; }
-      .sh-sb-item.active { background: rgba(245,197,24,.16); color: var(--accent, #f5c518); font-weight: 700; }
+      .sh-sb-item.active { background: rgba(255,255,255,.07); color: #f6f3ee; font-weight: 700; }
       .sh-sb-item:focus-visible, .sh-sb-subitem:focus-visible { outline: 2px solid var(--accent, #f5c518); outline-offset: 2px; }
-      /* Accordion: the active section's sub-pages expand beneath it.
-         Sub-items use a vertical rail (lighter than the parent's filled pill);
-         the active item's rail segment + text turn gold, with no fill — so the
-         hierarchy reads clearly (section = pill, page = rail item). */
+      /* Accordion, matching the mock: indented text, no rail; the active page is
+         gold with a gold dot, the section pill is a neutral surface. */
       .sh-sb-group { display: flex; flex-direction: column; }
       .sh-sb-sub { display: none; flex-direction: column; margin: 3px 0 7px 22px; }
       .sh-sb-item.active + .sh-sb-sub { display: flex; }
       .sh-sb-subitem {
-        display: block; padding: 6px 12px 6px 18px;
-        border-left: 2px solid rgba(255,255,255,.10);
+        display: flex; align-items: center; gap: 8px; padding: 7px 12px; border-radius: 9px;
         color: #8a847a; font-size: 0.85rem; font-weight: 500;
-        text-decoration: none; white-space: nowrap;
-        transition: color .15s, border-color .15s;
+        text-decoration: none; white-space: nowrap; transition: color .15s, background .15s;
       }
-      .sh-sb-subitem:hover:not(.active) { color: #e9e4da; border-left-color: rgba(255,255,255,.28); }
-      .sh-sb-subitem.active { color: var(--accent, #f5c518); font-weight: 600; border-left-color: var(--accent, #f5c518); }
+      .sh-sb-subitem::before {
+        content: ""; width: 5px; height: 5px; border-radius: 50%; flex: none;
+        background: transparent; transition: background .15s, box-shadow .15s;
+      }
+      .sh-sb-subitem:hover:not(.active) { color: #e9e4da; }
+      .sh-sb-subitem.active { background: rgba(255,255,255,.07); color: var(--accent, #f5c518); font-weight: 600; }
+      .sh-sb-subitem.active::before { background: var(--accent, #f5c518); box-shadow: 0 0 8px var(--accent, #f5c518); }
       /* Sub-pages now live in the sidebar accordion; hide the horizontal sub-nav on desktop. */
       #sh-mob-subnav { display: none !important; }
       /* Top bar becomes a slim utility bar over the content area (sidebar holds nav). */
@@ -222,6 +269,31 @@ const SH_SUBNAV = {
       /* Consistent 28px gutter from the sidebar across top bar, sub-nav and content. */
       .sh-hdr-inner { padding-left: 28px; padding-right: 28px; }
       main { padding-left: 28px; padding-right: 28px; }
+    }
+    /* Light-page sidebar: community is the one page on a cream ground, so the
+       blended (transparent) sidebar keeps its fill but the text flips to read on
+       light. The default set above stays correct for every dark page. */
+    @media (min-width: 1025px), (orientation: landscape) and (min-width: 769px) {
+      body.sh-light .sh-sb-brand h1 { color: #1a1410; }
+      body.sh-light .sh-sb-item { color: #6f6153; }
+      body.sh-light .sh-sb-item:hover:not(.active) { background: rgba(26,20,16,.055); color: #1a1410; }
+      body.sh-light .sh-sb-item.active { background: rgba(26,20,16,.07); color: #1a1410; }
+      body.sh-light .sh-sb-subitem { color: #8a7868; }
+      body.sh-light .sh-sb-subitem:hover:not(.active) { color: #3a2e24; }
+      body.sh-light .sh-sb-subitem.active { background: rgba(26,20,16,.06); color: #1a1410; }
+      body.sh-light .sh-sb-subitem.active::before { box-shadow: none; }
+      body.sh-light .sh-sb-foot-acct:hover { background: rgba(26,20,16,.05); }
+      body.sh-light .sh-sb-foot-name { color: #1a1410; }
+      body.sh-light .sh-sb-foot-role { color: #8a7868; }
+      body.sh-light #sh-search-btn { background: rgba(26,20,16,.04); border-color: rgba(26,20,16,.14); color: #6f6153; }
+      body.sh-light #sh-search-btn:hover { background: rgba(26,20,16,.07); color: #1a1410; border-color: rgba(26,20,16,.24); }
+      body.sh-light #presence-btn { border-color: rgba(26,20,16,.16); color: rgba(26,20,16,.68); }
+      body.sh-light #header-chat-btn, body.sh-light #notif-bell-btn { background: rgba(26,20,16,.04); border-color: rgba(26,20,16,.14); }
+      body.sh-light #header-chat-btn:hover, body.sh-light #notif-bell-btn:hover { background: rgba(26,20,16,.07); border-color: rgba(26,20,16,.24); }
+      body.sh-light #header-chat-btn svg, body.sh-light #notif-bell-btn svg { stroke: #6f6153; }
+      body.sh-light #header-chat-btn:hover svg, body.sh-light #notif-bell-btn:hover svg { stroke: #1a1410; }
+      body.sh-light #header-chat-btn.active { background: var(--accent, #f5c518); border-color: var(--accent, #f5c518); }
+      body.sh-light #header-chat-btn.active svg { stroke: #1a1410; }
     }
     @media (max-width: 768px), (orientation: portrait) and (max-width: 1024px) {
       #sh-sidebar { display: none; }
@@ -267,11 +339,12 @@ const SH_SUBNAV = {
       #app-header #presence-btn { padding: 0 11px; }
     }
 
-    /* Squeeze zone: hide the wordmark on smaller laptops so the nav always fits
-       (search label also collapses to an icon at <=1100px below). */
-    @media (min-width: 769px) and (max-width: 991px) {
-      #app-header h1 { display: none; }
-    }
+    /* (Removed) A 769-991px "squeeze zone" used to hide the wordmark, but it had no
+       orientation qualifier: in landscape 769-991 the sidebar is shown and the desktop
+       block already hides the wordmark, so it was redundant there; in PORTRAIT 769-991 the
+       sidebar is gone, so it blanked the wordmark and left an awkward "no sidebar, no
+       wordmark" gap. Dropping it aligns the two: sidebar present == wordmark hidden, sidebar
+       absent == wordmark shown, at the same breakpoint. */
 
     /* ── Mobile bottom tab bar ── */
     #sh-mob-bottom-bar {
@@ -339,7 +412,7 @@ const SH_SUBNAV = {
 
     @media (max-width: 768px), (orientation: portrait) and (max-width: 1024px) {
       #sh-mob-subnav {
-        display: block;
+        display: none;  /* floating-header redesign: sub-nav moves into page content per section */
         position: sticky;
         top: 0;
         left: 0; right: 0;
@@ -441,6 +514,23 @@ const SH_SUBNAV = {
         color: #fff;
         font-weight: 700;
         border-bottom-color: var(--accent, #f5c518);
+      }
+      /* ── Placeholder hub bar: translucent glass, tabs spread evenly across the
+         top. Interim look until the per-page in-content sub-nav lands with the
+         new dashboard. .sh-subnav-ph is added by _updateNav for the hub bar only. ── */
+      #sh-mob-subnav.sh-subnav-ph {
+        background: rgba(18,18,18,.5);
+        -webkit-backdrop-filter: blur(16px) saturate(140%);
+        backdrop-filter: blur(16px) saturate(140%);
+        border-bottom: 1px solid rgba(255,255,255,.08);
+      }
+      #sh-mob-subnav.sh-subnav-ph .sh-mob-subnav-scroll {
+        justify-content: space-around;
+        overflow-x: visible;
+        padding: 0 6px;
+        gap: 0;
+        -webkit-mask-image: none;
+        mask-image: none;
       }
     }
 
@@ -1193,6 +1283,21 @@ window.SavedPosts = (function() {
         avatarEl.style.background = colour.bg;
         avatarEl.style.color = colour.fg;
       }
+      // Mirror into the sidebar account foot (desktop).
+      const sbAv = document.getElementById("sh-sb-avatar-el");
+      if (sbAv) {
+        if (cached.avatarUrl) {
+          sbAv.innerHTML = `<img src="${cached.avatarUrl}" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:50%">`;
+          sbAv.style.background = "none"; sbAv.style.color = "inherit";
+        } else {
+          const c2 = _colour(email);
+          sbAv.textContent = _ini(cached.myName || email.split("@")[0]);
+          sbAv.style.background = c2.bg; sbAv.style.color = c2.fg;
+        }
+      }
+      try { window._shMyName = cached.myName || (email ? email.split("@")[0] : ""); } catch (e) {}
+      const sbName = document.getElementById("sh-sb-name");
+      if (sbName) sbName.textContent = window._shMyName || "Member";
     }
 
     if (document.readyState === "loading") {
@@ -1347,8 +1452,37 @@ function _shBuildChrome() {
         (subs ? '<div class="sh-sb-sub">' + subs + "</div>" : "") +
       "</div>";
     }).join("") +
-    "</nav>";
+    "</nav>" +
+    '<div class="sh-sb-foot">' +
+      '<button class="sh-sb-foot-acct" onclick="window._shToggleUserMenu && window._shToggleUserMenu()" aria-haspopup="menu" aria-expanded="false" aria-label="Account menu">' +
+        '<div class="sh-avatar" id="sh-sb-avatar-el"></div>' +
+        '<span class="sh-sb-foot-info">' +
+          '<span class="sh-sb-foot-name" id="sh-sb-name">Member</span>' +
+          '<span class="sh-sb-foot-role">Member</span>' +
+        "</span>" +
+      "</button>" +
+    "</div>";
   document.body.insertBefore(sidebar, document.body.firstChild);
+
+  // The sidebar account foot mirrors the header avatar (populated from cache and
+  // the profile fetch). The foot is built after the first paint, so instead of
+  // relying on paint order, mirror the header avatar whenever it changes.
+  (function(){
+    const src = document.getElementById("sh-avatar-el");
+    const dst = document.getElementById("sh-sb-avatar-el");
+    const nm = document.getElementById("sh-sb-name");
+    if (!src || !dst) return;
+    function sync(){
+      try {
+        dst.innerHTML = src.innerHTML;
+        dst.style.background = src.style.background;
+        dst.style.color = src.style.color;
+        if (nm && window._shMyName) nm.textContent = window._shMyName;
+      } catch (e) {}
+    }
+    sync();
+    try { new MutationObserver(sync).observe(src, { childList: true, attributes: true, subtree: true }); } catch (e) {}
+  })();
 
   // Mobile bottom tab bar
   const bottomBar = document.createElement("nav");
@@ -1477,6 +1611,26 @@ if (document.readyState === "loading") {
   _shBuildChrome();
 }
 
+// The account menu belongs to the header avatar on mobile and to the sidebar
+// account foot on desktop (where the avatar lives). Relocate it by viewport so
+// it always opens from the avatar you can actually see. _shToggleUserMenu finds
+// it by id, so moving the node does not affect the toggle.
+window._shPlaceAccountMenu = function () {
+  const menu = document.getElementById("sh-user-menu");
+  const foot = document.querySelector(".sh-sb-foot");
+  const wrap = document.querySelector(".sh-avatar-wrap");
+  if (!menu) return;
+  const desktop = window.matchMedia("(min-width: 1025px), (orientation: landscape) and (min-width: 769px)").matches;
+  if (desktop) { if (foot && menu.parentElement !== foot) foot.appendChild(menu); }
+  else if (wrap && menu.parentElement !== wrap) wrap.appendChild(menu);
+};
+(function () {
+  function place() { try { window._shPlaceAccountMenu(); } catch (e) {} }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", place);
+  else place();
+  window.addEventListener("resize", place);
+})();
+
 // ── Sheet helpers (kept as no-ops for backward compat) ────────────────────────
 window._shOpenSheet  = function() {};
 window._shCloseSheet = function() {};
@@ -1498,9 +1652,13 @@ window._shSkipToMain = function(e) {
   return false;
 };
 window._shToggleUserMenu = function() {
+  // Make sure the menu node is in the trigger that is actually visible at this
+  // width (foot on desktop, header avatar on mobile) before we open it.
+  try { window._shPlaceAccountMenu && window._shPlaceAccountMenu(); } catch (e) {}
   const menu = document.getElementById("sh-user-menu");
   const open = menu?.classList.toggle("open");
   document.getElementById("sh-avatar-btn")?.setAttribute("aria-expanded", open ? "true" : "false");
+  document.querySelector(".sh-sb-foot-acct")?.setAttribute("aria-expanded", open ? "true" : "false");
 };
 // Same-page nav: if a sidebar/sub-nav link points at the page we're already on
 // (e.g. Community → Progress is /community.html?filter=progress), let the page
@@ -1516,11 +1674,14 @@ document.addEventListener("click", function(e) {
   e.preventDefault();
   window.__shSamePageRoute(url.pathname + url.search);
 });
-// Close user menu on outside click
+// Close user menu on outside click. The menu lives in the header avatar on
+// mobile and in the sidebar account foot on desktop, so a click on either
+// trigger (or inside the menu itself) must not count as "outside".
 document.addEventListener("click", function(e) {
-  if (!e.target.closest(".sh-avatar-wrap")) {
+  if (!e.target.closest(".sh-avatar-wrap, .sh-sb-foot, #sh-user-menu")) {
     document.getElementById("sh-user-menu")?.classList.remove("open");
     document.getElementById("sh-avatar-btn")?.setAttribute("aria-expanded", "false");
+    document.querySelector(".sh-sb-foot-acct")?.setAttribute("aria-expanded", "false");
   }
 });
 // Close user menu on Escape
@@ -1531,7 +1692,9 @@ document.addEventListener("keydown", function(e) {
       m.classList.remove("open");
       const b = document.getElementById("sh-avatar-btn");
       b?.setAttribute("aria-expanded", "false");
-      b?.focus();
+      const fb = document.querySelector(".sh-sb-foot-acct");
+      fb?.setAttribute("aria-expanded", "false");
+      (b && b.offsetParent ? b : fb)?.focus();
     }
   }
 });
@@ -2615,6 +2778,10 @@ window.initSharedHeader = function({ db, myEmail, myName, isAdmin, activePage = 
   // Write back — always store the best available url + name
   sessionStorage.setItem(_cacheKey, JSON.stringify({ avatarUrl: _effectiveUrl, myName: _effectiveName }));
 
+  // Expose the name and fill the sidebar account foot (its avatar is mirrored
+  // from #sh-avatar-el by an observer; the name comes from here).
+  try { window._shMyName = _effectiveName || ""; } catch (e) {}
+  { const _sbN = document.getElementById("sh-sb-name"); if (_sbN && _effectiveName) _sbN.textContent = _effectiveName; }
   const avatarEl = document.getElementById("sh-avatar-el");
   if (avatarEl) {
     if (_effectiveUrl) {
@@ -2767,11 +2934,28 @@ window.initSharedHeader = function({ db, myEmail, myName, isAdmin, activePage = 
     // Pill subnav
     const subNav = document.getElementById("sh-mob-subnav");
     if (!subNav) return;
-    const pills = SH_SUBNAV[section] || [];
+    let pills = SH_SUBNAV[section] || [];
+    // The placeholder hub bar is for moving between the practice pages; Ask isn't
+    // a destination here, so keep it out of this bar (it still lives elsewhere).
+    if (section === "hub") pills = pills.filter(p => p.href !== "/ask.html");
     // Hide the sticky sub-nav bar entirely on sections with no sub-pages
     // (profile, billing, etc.) so we never show an empty 54px strip.
     subNav.style.display = pills.length ? "" : "none";
     if (!pills.length) { subNav.innerHTML = ""; return; }
+    // Restore the horizontal sub-nav for the Practice (hub) section on mobile.
+    // The floating-header redesign hid this bar expecting each page to render its
+    // own sub-nav in its content; the hub pages don't yet (Dashboard/Pieces/
+    // Roadmap/Progress), so without this a phone has no way to move between them.
+    // A page that DOES provide its own in-content sub-nav opts out by setting
+    // window._shSuppressSubnav = true before this runs (the dashboard does, via
+    // its .nd-subnav). Desktop is untouched: the sidebar accordion hides this bar
+    // there with !important, which an inline display can't override.
+    if (section === "hub" && !window._shSuppressSubnav) {
+      subNav.style.display = "block";
+      subNav.classList.add("sh-subnav-ph");
+    } else {
+      subNav.classList.remove("sh-subnav-ph");
+    }
     const anyActive = pills.some(p => _pillIsActive(p.href));
     subNav.innerHTML = `<div class="sh-mob-subnav-scroll">${pills.map((p, i) => {
       const isActive = _pillIsActive(p.href) || (!anyActive && i === 0);
