@@ -360,7 +360,7 @@
       padding: 16px;
     }
     .member-modal {
-      background: var(--surface); border: 1.5px solid var(--border);
+      background: var(--surface);
       border-radius: 18px; width: 100%; max-width: 760px; max-height: 88vh;
       display: grid; grid-template-columns: 262px 1fr;
       position: relative; overflow: hidden; color: var(--text);
