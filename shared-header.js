@@ -22,6 +22,27 @@
  * in _pillIsActive or the whole pill row highlights at once.
  */
 
+// ── Ask / credits visibility flag ───────────────────────────────────────────
+// Ask (and the credit store) is unfinished, so it is shown ONLY on the dev host
+// (or localhost); on app.matthewcawood.com and anywhere unknown it is hidden, so
+// shipping all of dev to prod never exposes it. To preview the hidden/prod state
+// while on dev, load any page with ?ask=off (persists); ?ask=on restores it. The
+// override can only FORCE-HIDE, never force-show, so prod can never be exposed.
+(function () {
+  if (typeof window.__showAsk !== "undefined") return;
+  var show = false;
+  try {
+    var p = new URLSearchParams(location.search);
+    if (p.get("ask") === "off") { try { localStorage.setItem("rm_ask_pref", "off"); } catch (e) {} }
+    if (p.get("ask") === "on")  { try { localStorage.removeItem("rm_ask_pref"); } catch (e) {} }
+    var pref = null; try { pref = localStorage.getItem("rm_ask_pref"); } catch (e) {}
+    var h = location.hostname;
+    var devHost = (h.indexOf("dev--") === 0) || h === "localhost" || h === "127.0.0.1";
+    show = devHost && pref !== "off";
+  } catch (e) { show = false; }
+  window.__showAsk = show;
+})();
+
 // ── Sub-nav data ──────────────────────────────────────────────────────────────
 const SH_SUBNAV = {
   /* "hub" is the internal key and stays one, because it is written into page
@@ -93,6 +114,11 @@ const SH_SUBNAV = {
     { label: "One-to-one lessons", href: "/clinic-booking.html" },
   ],
 };
+
+// Drop the Ask menu item unless Ask is shown (see the visibility flag above).
+if (!window.__showAsk && SH_SUBNAV.hub) {
+  SH_SUBNAV.hub = SH_SUBNAV.hub.filter(function (i) { return i.href !== "/ask.html"; });
+}
 
 // ── CSS ───────────────────────────────────────────────────────────────────────
 (function() {

@@ -4,6 +4,24 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <script>
+  /* Ask/credits visibility flag, computed before anything on the page uses it
+     (shared-header.js sets the same flag; this is an idempotent early fallback so
+     load order can never wrongly hide Ask on dev). Shown only on the dev host /
+     localhost; ?ask=off previews the hidden prod state, ?ask=on restores. */
+  (function () {
+    if (typeof window.__showAsk !== "undefined") return;
+    var show = false;
+    try {
+      var p = new URLSearchParams(location.search);
+      if (p.get("ask") === "off") { try { localStorage.setItem("rm_ask_pref", "off"); } catch (e) {} }
+      if (p.get("ask") === "on")  { try { localStorage.removeItem("rm_ask_pref"); } catch (e) {} }
+      var pref = null; try { pref = localStorage.getItem("rm_ask_pref"); } catch (e) {}
+      var h = location.hostname;
+      var devHost = (h.indexOf("dev--") === 0) || h === "localhost" || h === "127.0.0.1";
+      show = devHost && pref !== "off";
+    } catch (e) { show = false; }
+    window.__showAsk = show;
+  })();
   /* Capture the ?map=new A/B flag at the earliest point — the ?goto router wipes
      the query string on load, so we must read it before that. */
   window._rmNewMap = (new URLSearchParams(location.search).get("map") !== "old");
@@ -15445,7 +15463,7 @@
      header shell still built on DOMContentLoaded, so the page showed a
      top bar with only Search and a sidebar with no sub-items until a
      refresh. Every other page already loads it first. ── -->
-<script src="/shared-header.js?v=2026071802"></script>
+<script src="/shared-header.js?v=2026122401"></script>
 <script src="/live-session.js?v=13"></script>
 <script src="/shared-member-modal.js?v=29"></script>
 <script src="/shared-tour.js?v=11"></script>
@@ -19160,7 +19178,7 @@ function switchMainLbTab(main, fromHistory) {
     if (main === "leaderboard")  { renderLeaderboard(); loadLbOptOut(); }
     if (main === "achievements") { renderAchievements(); }
     if (main === "roadmap")      { if (typeof renderRoadmap === "function") renderRoadmap(); }
-    if (main === "ask")          { if (typeof renderAsk === "function") renderAsk(); }
+    if (main === "ask")          { if (window.__showAsk) { if (typeof renderAsk === "function") renderAsk(); } else { location.replace("/practice-log.html"); return; } }
     if (main === "community")    { renderCommunityFeed(); }
     /* History used to be built at boot for everyone; it builds when it is asked
        for now, once. */
@@ -23279,13 +23297,17 @@ function _ndRender(){
     return `<a class="nd-al${low}" style="--oc:${it.oc}" href="${_ASK}"><span class="nd-al-ic">${it.ic}</span><span class="nd-al-n">${it.short}</span><span class="nd-al-p">${_coinSm}${it.c.toLocaleString()}</span></a>`;
   }).join('');
 
+  // Ask + credits are shown only where the visibility flag allows (dev host, or
+  // the ?ask=off preview toggle). On prod they are omitted entirely — not just
+  // hidden — so nothing renders and _loadCredits() below never runs.
+  const _showAsk = (window.__showAsk === true);
   const html =
     `<div class="nd-subnav">
       <a class="nd-sn on" href="/practice-log.html">Dashboard</a>
       <a class="nd-sn" href="/resources.html">Pieces</a>
       <a class="nd-sn" href="/practice-log.html?goto=roadmap">Roadmap</a>
       <a class="nd-sn" href="/practice-log.html?goto=stats">Progress</a>
-      <a class="nd-sn" href="/ask.html">Ask</a>
+      ${_showAsk ? '<a class="nd-sn" href="/ask.html">Ask</a>' : ''}
     </div>
     <div class="nd-hero">
       <div class="nd-mstats">
@@ -23338,7 +23360,7 @@ function _ndRender(){
         </a>
       </div>
     </div>
-    <div class="nd-ask">
+    ${_showAsk ? `<div class="nd-ask">
       <div class="nd-ask-strip">
         <span class="nd-coin"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="12" r="10"/></svg></span>
         <span class="nd-ask-bn"><span data-credit-balance>${credits.toLocaleString()}</span><i>credits</i></span>
@@ -23362,7 +23384,7 @@ function _ndRender(){
         </div>
         <button class="nd-modal-btn" type="button" onclick="document.getElementById('nd-earn-modal').classList.remove('on');">Got it</button>
       </div>
-    </div>
+    </div>` : ''}
     <div class="nd-rail-head"><span class="nd-rail-t">New for members</span><a class="nd-rail-all" href="/learn.html">See all &rsaquo;</a></div>
     <div class="nd-railwrap">
       <button class="nd-rnav nd-rprev" type="button" aria-label="Previous"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></button>
@@ -23384,7 +23406,8 @@ function _ndRender(){
   try { _ndReorderSections(); } catch (e) {}
   try { _ndLiquidNav(); } catch (e) {}
   // Real credit balance for the doorway card (replaces the 0 placeholder once loaded).
-  try { if (window._loadCredits) window._loadCredits(); } catch (e) {}
+  // Only when Ask/credits are shown — on prod the card isn't rendered, so don't fetch.
+  try { if (_showAsk && window._loadCredits) window._loadCredits(); } catch (e) {}
 }
 
 // The Practice sub-nav fuses into the header with a LIQUID (metaball) merge, built so the glass can
