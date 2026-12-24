@@ -56,34 +56,6 @@
       ? (parts[0][0] + parts[parts.length - 1][0]).toUpperCase()
       : (parts[0][0] || "?").toUpperCase();
   }
-  // Join date for the hero "Member since" tag. member_profile returns it as
-  // "Mon YYYY" already; tolerate a raw timestamp too.
-  function _mmMemberSince(m) {
-    const raw = m && (m.member_since || m.created_at || m.joined_at);
-    if (!raw) return "";
-    const s = String(raw).trim();
-    if (/^[A-Za-z]{3,}\.?\s+\d{4}$/.test(s)) return s;   // already "Mon YYYY"
-    const d = new Date(s);
-    if (isNaN(d.getTime())) return "";
-    return d.toLocaleDateString("en-US", { month: "short", year: "numeric" });
-  }
-  // Friendlier empty-tab state: a soft icon over a short line, instead of a lone
-  // sentence that reads like a load failure.
-  function _mmEmptyState(iconPaths, text) {
-    return `<div class="mm-tab-empty"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${iconPaths}</svg><span>${escHtml(text)}</span></div>`;
-  }
-  // About stat readout — the exact "This week in the room" pattern: a solid colour
-  // icon chip on the left, number + label beside it, split by hairline dividers.
-  const _STROKE = 'fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"';
-  const _MM_STAT_META = [
-    { lbl: "Streak",    bg: "#f5c518", fg: "#4a3500", svg: `<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.07-2.14-.22-4.05 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.15.43-2.29 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg>` },
-    { lbl: "Practised", bg: "#8b5cf6", fg: "#fff",    svg: `<svg viewBox="0 0 24 24" ${_STROKE}><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>` },
-    { lbl: "Pieces",    bg: "#3b82f6", fg: "#fff",    svg: `<svg viewBox="0 0 24 24" ${_STROKE}><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>` },
-    { lbl: "Badges",    bg: "#059669", fg: "#fff",    svg: `<svg viewBox="0 0 24 24" ${_STROKE}><circle cx="12" cy="8" r="6"/><path d="M15.477 12.89 17 22l-5-3-5 3 1.523-9.11"/></svg>` },
-  ];
-  function _mmStatTileHTML(m, inner) {
-    return `<div class="mm-stat"><div class="mm-stat-ic" style="background:${m.bg};color:${m.fg}">${m.svg}</div><div class="mm-stat-body">${inner}<div class="mm-stat-lbl">${m.lbl}</div></div></div>`;
-  }
 
   /* ───────────────────────── achievement catalogue ────────────────────────── */
   const ACH = {
@@ -348,11 +320,11 @@
   function achBadgeSVG(id,size=38){const _ti=ACH_TROPHY_IMG[id];if(_ti)return`<img src="${_ti}" width="${size}" height="${size}" alt="" draggable="false" loading="lazy" style="display:block;object-fit:contain;filter:drop-shadow(0 2px 4px rgba(30,18,4,.35))">`;const cat=ACH_CAT[id]||'sessions';const uid=++_bdgUID;const shape=_BADGE_CAT_SHAPE[cat]||'circle';const el=_BADGE_SHAPE[shape];const pal=_BADGE_PALETTE[cat]||_BADGE_PALETTE.sessions;const catIds=ACH_CAT_ORDER[cat]||[id];const ti=Math.max(0,catIds.indexOf(id));const t=catIds.length>1?ti/(catIds.length-1):0;const topC=t<=0.5?_lerpHex(pal[0],pal[1],t*2):pal[1];const botC=t<=0.5?pal[2]:_lerpHex(pal[2],pal[1],(1-t)*2);const iconPaths=ACH_ICON_MAP[id]||_AI.STAR;return`<svg viewBox="0 0 54 54" width="${size}" height="${size}" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="smmg${uid}" x1="27" y1="2" x2="27" y2="52" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="${topC}"/><stop offset="100%" stop-color="${botC}"/></linearGradient></defs>${el} fill="url(#smmg${uid})" stroke="rgba(0,0,0,.18)" stroke-width="1.5"/>${_BADGE_SHINE[shape]}<g transform="translate(15,15)"><svg viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,.95)" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" width="24" height="24">${iconPaths}</svg></g></svg>`;}
 
   const POST_TYPES = {
-    progress:    { label: "Share Your Progress", short: "Progress",     color: "#10b981", bg: "rgba(16,185,129,.15)",  border: "rgba(16,185,129,.3)",  badgeBg: "#059669", badgeFg: "#ffffff" },
-    feedback:    { label: "Get Feedback",         short: "Feedback",     color: "#f5c518", bg: "rgba(245,197,24,.12)",  border: "rgba(245,197,24,.3)",  badgeBg: "#f5c518", badgeFg: "#4a3500" },
-    question:    { label: "Ask a Question",       short: "Question",     color: "#60a5fa", bg: "rgba(96,165,250,.15)",  border: "rgba(96,165,250,.3)",  badgeBg: "#3b82f6", badgeFg: "#ffffff" },
-    post:        { label: "Just Post",            short: "Post",         color: "#db2777", bg: "rgba(219,39,119,.12)",  border: "rgba(219,39,119,.28)", badgeBg: "#db2777", badgeFg: "#ffffff" },
-    practice_log:{ label: "Practice Log",         short: "Practice Log", color: "#a78bfa", bg: "rgba(167,139,250,.12)", border: "rgba(167,139,250,.3)", badgeBg: "#8b5cf6", badgeFg: "#ffffff" }
+    progress:    { label: "Share Your Progress", short: "Progress",     color: "#10b981", bg: "rgba(16,185,129,.15)",  border: "rgba(16,185,129,.3)"  },
+    feedback:    { label: "Get Feedback",         short: "Feedback",     color: "#f5c518", bg: "rgba(245,197,24,.12)",  border: "rgba(245,197,24,.3)"  },
+    question:    { label: "Ask a Question",       short: "Question",     color: "#60a5fa", bg: "rgba(96,165,250,.15)",  border: "rgba(96,165,250,.3)"  },
+    post:        { label: "Just Post",            short: "Post",         color: "#9ca3af", bg: "rgba(156,163,175,.1)",  border: "rgba(156,163,175,.22)" },
+    practice_log:{ label: "Practice Log",         short: "Practice Log", color: "#a78bfa", bg: "rgba(167,139,250,.12)", border: "rgba(167,139,250,.3)" }
   };
 
   /* ───────────────────────────── injected CSS ─────────────────────────────── */
@@ -385,27 +357,17 @@
       display: flex; flex-direction: column; align-items: center; text-align: center; gap: 5px;
       padding: 30px 24px 20px;
       border-bottom: 1px solid var(--border); flex-shrink: 0;
-      background: var(--surface);
+      background: linear-gradient(180deg, var(--mm-tint, var(--surface-2)) 0%, var(--surface) 76%);
     }
-    #mm-avatar { position: relative; display: inline-block; flex-shrink: 0; }
     .member-modal-avatar, .member-modal-avatar-initials {
-      width: 84px; height: 84px; border-radius: 50%; display: block;
-      box-shadow: 0 0 0 4px var(--surface), 0 8px 18px -5px rgba(17,19,27,.26);
+      width: 84px; height: 84px; border-radius: 50%; flex-shrink: 0;
+      box-shadow: 0 0 0 4px var(--surface), 0 8px 18px -5px rgba(60,40,20,.3);
     }
     .member-modal-avatar { object-fit: cover; }
     .member-modal-avatar-initials { display: flex; align-items: center; justify-content: center; font-size: 1.7rem; font-weight: 800; }
-    /* Founding member: solid gold double-ring + star tick, matching the member card. */
     .member-modal-avatar.is-founder, .member-modal-avatar-initials.is-founder {
-      box-shadow: 0 0 0 3px var(--surface), 0 0 0 6px var(--accent), 0 8px 18px -5px rgba(17,19,27,.26);
+      box-shadow: 0 0 0 3px rgba(245,197,24,.75), 0 8px 18px -5px rgba(60,40,20,.3);
     }
-    .mm-founder-tick {
-      position: absolute; right: 1px; bottom: 1px;
-      width: 24px; height: 24px; border-radius: 50%;
-      background: var(--accent); color: #2a2100;
-      display: flex; align-items: center; justify-content: center;
-      box-shadow: 0 0 0 3px var(--surface);
-    }
-    .mm-founder-tick svg { width: 14px; height: 14px; }
     .member-modal-info { display: flex; flex-direction: column; align-items: center; gap: 5px; margin-top: 12px; min-width: 0; max-width: 100%; }
     .member-modal-name {
       font-size: 1.22rem; font-weight: 800; color: var(--text); line-height: 1.2;
@@ -414,19 +376,11 @@
     .member-modal-name .member-star { width: 15px; height: 15px; color: #e0a800; flex-shrink: 0; }
     .member-modal-badge {
       display: inline-flex; align-items: center;
-      font-size: 0.62rem; font-weight: 800; text-transform: uppercase; letter-spacing: .05em;
-      color: #6d28d9; background: rgba(124,91,182,.14);
-      border: 1px solid rgba(124,91,182,.3);
-      border-radius: 6px; padding: 3px 8px;
+      font-size: 0.62rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em;
+      color: #6a5bb5; background: rgba(124,91,182,.1);
+      border: 1px solid rgba(124,91,182,.25);
+      border-radius: 20px; padding: 2px 9px;
     }
-    /* Join date — the same squared slate tag used on the member card. */
-    .member-modal-since {
-      display: inline-flex; align-items: center; gap: 6px;
-      background: #475569; color: #fff;
-      font-size: 0.72rem; font-weight: 600; line-height: 1;
-      padding: 5px 11px; border-radius: 7px; white-space: nowrap; margin-top: 3px;
-    }
-    .member-modal-since svg { width: 12px; height: 12px; opacity: .92; flex-shrink: 0; }
     .member-modal-headline { font-size: 0.88rem; color: var(--text-muted); line-height: 1.45; max-width: 380px; }
     .member-modal-meta { display: flex; flex-wrap: wrap; justify-content: center; gap: 5px 16px; margin-top: 7px; }
     .member-modal-meta-item {
@@ -454,50 +408,37 @@
     .member-modal-panel.active { display: block; }
     .mm-about-section { margin-bottom: 22px; }
     .mm-about-label {
-      font-size: 0.66rem; font-weight: 800; color: var(--text-muted);
+      font-size: 0.66rem; font-weight: 700; color: #b0a294;
       text-transform: uppercase; letter-spacing: .09em; margin-bottom: 10px;
     }
-    .mm-about-value { font-size: 0.9rem; color: var(--text-muted); line-height: 1.7; font-weight: 400; }
+    .mm-about-value { font-size: 0.9rem; color: #6a5d53; line-height: 1.7; font-weight: 400; }
     /* App-style stats strip — gives the About tab structure so it reads like a
        profile screen, not a document. Neutral surface tiles (not a tinted box). */
-    .mm-stats {
-      display: grid; grid-template-columns: 1fr 1fr; margin-bottom: 20px;
-      border: 1px solid var(--border); border-radius: 14px; overflow: hidden;
-      background: var(--surface);
-    }
+    .mm-stats { display: flex; gap: 9px; margin-bottom: 20px; }
     .mm-stat {
-      display: flex; align-items: center; gap: 11px; min-width: 0; padding: 14px;
+      flex: 1; min-width: 0; text-align: center;
+      background: var(--surface-2); border: 1px solid var(--border);
+      border-radius: 13px; padding: 13px 8px 11px;
     }
-    .mm-stat:nth-child(1), .mm-stat:nth-child(2) { border-bottom: 1px solid var(--border); }
-    .mm-stat:nth-child(odd) { border-right: 1px solid var(--border); }
-    .mm-stat-ic {
-      width: 40px; height: 40px; border-radius: 11px; flex-shrink: 0;
-      display: flex; align-items: center; justify-content: center; color: #fff;
-    }
-    .mm-stat-ic svg { width: 20px; height: 20px; }
-    .mm-stat-body { min-width: 0; text-align: left; }
-    .mm-stat-num { font-size: 1.32rem; font-weight: 800; color: var(--text); line-height: 1; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+    .mm-stat-num { font-size: 1.18rem; font-weight: 800; color: var(--text); line-height: 1.05; letter-spacing: -.01em; }
     .mm-stat-num small { font-size: 0.72rem; font-weight: 800; }
-    /* Zero reads quiet, not like a failed load. */
-    .mm-stat-num.is-zero { color: var(--text-muted); font-weight: 700; opacity: .65; }
     .mm-stat-lbl { font-size: 0.6rem; font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: .06em; margin-top: 5px; }
     .mm-stat-skeleton { color: var(--border); }
     /* Streak chip in the hero (current streak) */
     .member-modal-streak { margin-top: 9px; min-height: 0; }
-    .member-modal-streak:empty { display: none; margin: 0; }
     .mm-streak-chip {
       display: inline-flex; align-items: center; gap: 5px;
-      font-size: 0.74rem; font-weight: 700; color: #4a3500;
-      background: #f5c518; border: 1px solid transparent;
-      border-radius: 8px; padding: 4px 11px 4px 9px;
+      font-size: 0.74rem; font-weight: 700; color: #b45309;
+      background: linear-gradient(180deg, #fff6e0, #fdeaca);
+      border: 1px solid #f2d488; border-radius: 20px; padding: 3px 11px 3px 9px;
     }
-    .mm-streak-chip svg { color: #4a3500; flex-shrink: 0; }
-    .mm-streak-chip b { color: #4a3500; font-weight: 800; }
+    .mm-streak-chip svg { color: #f59e0b; flex-shrink: 0; }
+    .mm-streak-chip b { color: #92400e; font-weight: 800; }
     /* "Now learning" preview (About tab) */
     .mm-learning-sec { margin-bottom: 22px; }
     .mm-learn-item { display: flex; align-items: center; gap: 11px; padding: 9px 0; border-bottom: 1px solid var(--border); }
     .mm-learn-item:last-child { border-bottom: none; }
-    .mm-learn-ico { width: 32px; height: 32px; border-radius: 8px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; color: #fff; background: #8b5cf6; }
+    .mm-learn-ico { width: 32px; height: 32px; border-radius: 9px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; color: #b8860b; background: linear-gradient(180deg, #fdf3d6, #fbe9b8); }
     .mm-learn-ico svg { width: 16px; height: 16px; }
     .mm-learn-title { font-size: 0.88rem; font-weight: 600; color: var(--text); line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .mm-learn-comp { font-size: 0.76rem; color: var(--text-muted); margin-top: 1px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -505,8 +446,17 @@
        soft gold quotation mark so it reads as the member's own words, not a
        document. Cohesive with the tiles above; gives the text an identity. */
     .mm-bio {
-      border-left: 3px solid var(--accent); padding: 2px 0 2px 15px;
-      font-size: 0.9rem; color: var(--text); line-height: 1.62; font-weight: 400;
+      position: relative;
+      background: var(--surface-2); border: 1px solid var(--border); border-radius: 13px;
+      padding: 30px 18px 16px;
+      font-size: 0.9rem; color: #5b5048; line-height: 1.62; font-weight: 400;
+    }
+    .mm-bio::before {
+      content: "\\201C";
+      position: absolute; top: 7px; left: 13px;
+      font-family: Georgia, "Times New Roman", serif;
+      font-size: 2.4rem; line-height: 1; color: var(--accent); opacity: .42;
+      pointer-events: none;
     }
     .mm-social-links { display: flex; gap: 8px; flex-wrap: wrap; }
     .mm-social-links a {
@@ -521,10 +471,10 @@
     .mm-post-item {
       background: var(--surface); border: 1.5px solid var(--border);
       border-radius: 12px; padding: 13px 15px; margin-bottom: 9px;
-      cursor: pointer; box-shadow: 0 1px 2px rgba(17,19,27,.04);
+      cursor: pointer; box-shadow: 0 1px 2px rgba(60,40,20,.04);
       transition: border-color .15s, box-shadow .15s;
     }
-    .mm-post-item:hover { border-color: #d7d9df; box-shadow: 0 6px 20px rgba(17,19,27,.08); }
+    .mm-post-item:hover { border-color: #dcdee3; box-shadow: 0 4px 14px rgba(60,40,20,.08); }
     .mm-post-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 7px; }
     .mm-post-title { font-size: 0.92rem; font-weight: 700; color: var(--text); line-height: 1.3; margin-bottom: 3px; }
     .mm-post-preview { font-size: 0.82rem; color: var(--text-muted); line-height: 1.5; white-space: pre-wrap;
@@ -549,14 +499,12 @@
     .mm-ach-card {
       border: 1.5px solid var(--border); border-radius: 12px; padding: 16px 10px 12px;
       display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center;
-      box-shadow: 0 1px 2px rgba(17,19,27,.04);
+      box-shadow: 0 1px 2px rgba(60,40,20,.04);
     }
     .mm-ach-card-name { font-size: 0.78rem; font-weight: 700; line-height: 1.25; }
     .mm-ach-card-desc { font-size: 0.68rem; color: var(--text-muted); line-height: 1.3; }
     .mm-ach-card-date { font-size: 0.65rem; color: var(--text-muted); margin-top: 2px; }
-    .mm-tab-empty { display: flex; flex-direction: column; align-items: center; gap: 11px; text-align: center; padding: 46px 20px; color: var(--text-muted); font-size: 0.85rem; }
-    .mm-tab-empty svg { width: 30px; height: 30px; color: var(--border); }
-    .mm-tab-empty span { max-width: 240px; line-height: 1.5; }
+    .mm-tab-empty { text-align: center; padding: 40px 0; color: var(--text-muted); font-size: 0.85rem; }
     .mm-tab-loading { text-align: center; padding: 30px 0; color: var(--text-muted); font-size: 0.85rem; }
     .mm-sentinel { display: flex; align-items: center; justify-content: center; padding: 14px 0; }
     /* Glowing achievement medallion (mirrors community feed) */
@@ -572,9 +520,9 @@
     @keyframes feedAchSheen { 0% { left: -60%; } 18% { left: 130%; } 100% { left: 130%; } }
     @media (prefers-reduced-motion: reduce) { .feed-ach-icon::after { display: none; } }
     .member-modal .post-type-badge {
-      display: inline-block; font-size: 0.65rem; font-weight: 800;
+      display: inline-block; font-size: 0.65rem; font-weight: 700;
       text-transform: uppercase; letter-spacing: .06em;
-      border-radius: 6px; padding: 3px 8px; border: 1px solid; white-space: nowrap; flex-shrink: 0;
+      border-radius: 20px; padding: 2px 8px; border: 1px solid; white-space: nowrap; flex-shrink: 0;
     }
     /* Tiny tooltip for [data-tip] elements (e.g. the founder star) — works on
        hover (desktop) and tap (mobile), since native title doesn't show on tap. */
@@ -623,7 +571,6 @@
           <div class="member-modal-info">
             <div class="member-modal-name" id="mm-name"></div>
             <div id="mm-badge"></div>
-            <div id="mm-since"></div>
             <div class="member-modal-headline" id="mm-headline"></div>
             <div class="member-modal-meta" id="mm-meta"></div>
             <div class="member-modal-streak" id="mm-streak"></div>
@@ -681,7 +628,7 @@
   function _mmPostItemHTML(p) {
     const pt = POST_TYPES[p.type];
     const badge = pt
-      ? `<span class="post-type-badge" style="color:${pt.badgeFg||pt.color};background:${pt.badgeBg||pt.bg};border-color:transparent">${escHtml(pt.short || pt.label)}</span>`
+      ? `<span class="post-type-badge" style="color:${pt.color};background:${pt.bg};border-color:${pt.border}">${escHtml(pt.short || pt.label)}</span>`
       : "";
     const title = p.title ? `<div class="mm-post-title">${escHtml(p.title)}</div>` : "";
     let body = p.content ? `<div class="mm-post-preview">${escHtml(p.content)}</div>` : "";
@@ -707,7 +654,7 @@
       .range(_mmPostsOffset, _mmPostsOffset + _MM_PAGE - 1);
     _mmPostsLoading = false;
     const rows = data || [];
-    if (!more && (error || !rows.length)) { panel.innerHTML = _mmEmptyState('<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h8M8 17h5"/>', "No posts shared yet"); return; }
+    if (!more && (error || !rows.length)) { panel.innerHTML = `<div class="mm-tab-empty">No posts yet.</div>`; return; }
     _mmPostsOffset += rows.length;
     if (rows.length < _MM_PAGE) _mmPostsDone = true;
     const html = rows.map(_mmPostItemHTML).join("");
@@ -735,7 +682,7 @@
       _seenAch.add(r.achievement_id); return true;
     });
     if (error || !achievements.length) {
-      panel.innerHTML = _mmEmptyState('<circle cx="12" cy="8" r="6"/><path d="M15.477 12.89 17 22l-5-3-5 3 1.523-9.11"/>', "No achievements yet");
+      panel.innerHTML = `<div class="mm-tab-empty">No achievements unlocked yet.</div>`;
       return;
     }
     panel.innerHTML = `
@@ -812,7 +759,7 @@
     _mmActOffset += sessItems.length;
     if (sessItems.length < _MM_PAGE) _mmActDone = true;
     const items = [..._mmActAch, ..._mmActSessions].sort((a, b) => new Date(b.date) - new Date(a.date));
-    if (!items.length) { panel.innerHTML = _mmEmptyState('<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>', "No recent activity"); return; }
+    if (!items.length) { panel.innerHTML = `<div class="mm-tab-empty">No activity yet.</div>`; return; }
     panel.innerHTML = `<div class="mm-list">${items.map(_mmActItemHTML).join("")}</div>${_mmActDone ? "" : _MM_SENTINEL}`;
     if (!_mmActDone) _mmObserve(panel, "activity");
   }
@@ -842,20 +789,18 @@
     const fClass = isFounding ? " is-founder" : "";
 
     const avatarEl = document.getElementById("mm-avatar");
-    // Founding members get the gold star tick on the avatar, matching the card.
-    const tickSvg = isFounding ? `<span class="mm-founder-tick" data-tip="Founding Member" aria-label="Founding member"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.9 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14l-5-4.87 7.1-1.01L12 2z"/></svg></span>` : "";
     if (m.avatar_url) {
       avatarEl.innerHTML = `<img class="member-modal-avatar${fClass}" src="${m.avatar_url}" alt="${escHtml(name)}"
-        onerror="this.outerHTML='<div class=\\'member-modal-avatar-initials${fClass}\\' style=\\'background:${col.bg};color:${col.fg}\\'>${_memberInitials(name)}</div>'">${tickSvg}`;
+        onerror="this.outerHTML='<div class=\\'member-modal-avatar-initials${fClass}\\' style=\\'background:${col.bg};color:${col.fg}\\'>${_memberInitials(name)}</div>'">`;
     } else {
-      avatarEl.innerHTML = `<div class="member-modal-avatar-initials${fClass}" style="background:${col.bg};color:${col.fg}">${_memberInitials(name)}</div>${tickSvg}`;
+      avatarEl.innerHTML = `<div class="member-modal-avatar-initials${fClass}" style="background:${col.bg};color:${col.fg}">${_memberInitials(name)}</div>`;
     }
-    document.getElementById("mm-name").textContent = name;
+    const heroEl = document.querySelector(".member-modal-hero");
+    if (heroEl) heroEl.style.setProperty("--mm-tint", m.avatar_url ? "var(--surface-2)" : col.bg);
+
+    const starSvg = isFounding ? `<svg class="member-star" data-tip="Founding Member" viewBox="0 0 24 24" fill="currentColor" aria-label="Founding member"><path d="M12 2l2.9 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14l-5-4.87 7.1-1.01L12 2z"/></svg>` : "";
+    document.getElementById("mm-name").innerHTML = `${escHtml(name)}${starSvg}`;
     document.getElementById("mm-badge").innerHTML = (m.badge && !isFounding) ? `<div class="member-modal-badge">${escHtml(m.badge)}</div>` : "";
-    const since = _mmMemberSince(m);
-    document.getElementById("mm-since").innerHTML = since
-      ? `<div class="member-modal-since"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>Member since ${escHtml(since)}</div>`
-      : "";
     document.getElementById("mm-headline").textContent = m.headline || "";
 
     let metaHTML = "";
@@ -865,9 +810,11 @@
 
     let aboutHTML = "";
     // App-style stats strip (filled async by _loadStats); skeleton dashes first.
-    aboutHTML += `<div class="mm-stats" id="mm-stats">` +
-      _MM_STAT_META.map(m => _mmStatTileHTML(m, `<div class="mm-stat-num mm-stat-skeleton">–</div>`)).join("") +
-      `</div>`;
+    aboutHTML += `<div class="mm-stats" id="mm-stats">
+      <div class="mm-stat"><div class="mm-stat-num mm-stat-skeleton">–</div><div class="mm-stat-lbl">Practised</div></div>
+      <div class="mm-stat"><div class="mm-stat-num mm-stat-skeleton">–</div><div class="mm-stat-lbl">Pieces</div></div>
+      <div class="mm-stat"><div class="mm-stat-num mm-stat-skeleton">–</div><div class="mm-stat-lbl">Achievements</div></div>
+    </div>`;
     // "Now learning" — filled async by _loadStats; hidden until it has pieces.
     aboutHTML += `<div class="mm-learning-sec" id="mm-learning" style="display:none"></div>`;
     if (m.bio) aboutHTML += `<div class="mm-about-section"><div class="mm-bio">${escHtml(m.bio).replace(/\n/g,"<br>")}</div></div>`;
@@ -877,7 +824,7 @@
     if (m.twitter)   socialLinks += `<a href="https://x.com/${encodeURIComponent(m.twitter)}" target="_blank" rel="noopener"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-4.714-6.231-5.401 6.231H2.746l7.73-8.835L1.254 2.25H8.08l4.253 5.622 5.911-5.622Zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg>X / Twitter</a>`;
     if (m.youtube)   socialLinks += `<a href="${m.youtube.startsWith("http") ? m.youtube : "https://"+m.youtube}" target="_blank" rel="noopener"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"/></svg>YouTube</a>`;
     if (socialLinks) aboutHTML += `<div class="mm-about-section"><div class="mm-about-label">Links</div><div class="mm-social-links">${socialLinks}</div></div>`;
-    if (!aboutHTML)  aboutHTML  = _mmEmptyState('<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>', "No profile details yet");
+    if (!aboutHTML)  aboutHTML  = `<div class="mm-tab-empty">No profile info yet.</div>`;
     document.getElementById("mm-panel-about").innerHTML = aboutHTML;
 
     document.getElementById("mm-panel-achievements").innerHTML = `<div class="mm-tab-loading"><div class="loading-spinner" style="margin:0 auto 10px"></div>Loading achievements…</div>`;
@@ -984,27 +931,15 @@
     if (wrap) {
       const totalH = totalMin >= 60 ? Math.round(totalMin / 60) : totalMin;
       const unit = totalMin >= 60 ? "h" : "m";
-      const streak = _mmStreak.current || 0;
-      // Nothing earned yet -> show nothing, never a block of zeros.
-      if (!(streak > 0 || totalMin > 0 || pieceCount > 0 || achCount > 0)) {
-        wrap.remove();
-      } else {
-        wrap.innerHTML = _MM_STAT_META.map(m => _mmStatTileHTML(m, `<div class="mm-stat-num">0</div>`)).join("");
-        const nums = wrap.querySelectorAll(".mm-stat-num");
-        _animateStat(nums[0], streak, "");
-        _animateStat(nums[1], totalH, `<small>${unit}</small>`);
-        _animateStat(nums[2], pieceCount, "");
-        _animateStat(nums[3], achCount, "");
-        // A zero reads quiet (muted), not like a failed load.
-        nums[0].classList.toggle("is-zero", streak <= 0);
-        nums[1].classList.toggle("is-zero", totalMin <= 0);
-        nums[2].classList.toggle("is-zero", pieceCount <= 0);
-        nums[3].classList.toggle("is-zero", achCount <= 0);
-      }
+      const tile = (lbl) => `<div class="mm-stat"><div class="mm-stat-num">0</div><div class="mm-stat-lbl">${lbl}</div></div>`;
+      wrap.innerHTML = tile("Practised") + tile("Pieces") + tile("Achievements");
+      const nums = wrap.querySelectorAll(".mm-stat-num");
+      _animateStat(nums[0], totalH, `<small>${unit}</small>`);
+      _animateStat(nums[1], pieceCount, "");
+      _animateStat(nums[2], achCount, "");
     }
-    // Streak now lives in the stat readout, not as a separate hero chip.
     const streakEl = document.getElementById("mm-streak");
-    if (streakEl) streakEl.innerHTML = "";
+    if (streakEl) streakEl.innerHTML = _mmStreak.current >= 1 ? _streakChipHTML(_mmStreak.current) : "";
 
     // "Now learning" — only shown when they have pieces in progress (celebrates, never empty).
     const learnEl = document.getElementById("mm-learning");
