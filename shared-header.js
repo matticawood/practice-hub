@@ -515,6 +515,23 @@ if (!window.__showAsk && SH_SUBNAV.hub) {
         font-weight: 700;
         border-bottom-color: var(--accent, #f5c518);
       }
+      /* ── Placeholder hub bar: translucent glass, tabs spread evenly across the
+         top. Interim look until the per-page in-content sub-nav lands with the
+         new dashboard. .sh-subnav-ph is added by _updateNav for the hub bar only. ── */
+      #sh-mob-subnav.sh-subnav-ph {
+        background: rgba(18,18,18,.5);
+        -webkit-backdrop-filter: blur(16px) saturate(140%);
+        backdrop-filter: blur(16px) saturate(140%);
+        border-bottom: 1px solid rgba(255,255,255,.08);
+      }
+      #sh-mob-subnav.sh-subnav-ph .sh-mob-subnav-scroll {
+        justify-content: space-around;
+        overflow-x: visible;
+        padding: 0 6px;
+        gap: 0;
+        -webkit-mask-image: none;
+        mask-image: none;
+      }
     }
 
 
@@ -2917,7 +2934,10 @@ window.initSharedHeader = function({ db, myEmail, myName, isAdmin, activePage = 
     // Pill subnav
     const subNav = document.getElementById("sh-mob-subnav");
     if (!subNav) return;
-    const pills = SH_SUBNAV[section] || [];
+    let pills = SH_SUBNAV[section] || [];
+    // The placeholder hub bar is for moving between the practice pages; Ask isn't
+    // a destination here, so keep it out of this bar (it still lives elsewhere).
+    if (section === "hub") pills = pills.filter(p => p.href !== "/ask.html");
     // Hide the sticky sub-nav bar entirely on sections with no sub-pages
     // (profile, billing, etc.) so we never show an empty 54px strip.
     subNav.style.display = pills.length ? "" : "none";
@@ -2932,6 +2952,9 @@ window.initSharedHeader = function({ db, myEmail, myName, isAdmin, activePage = 
     // there with !important, which an inline display can't override.
     if (section === "hub" && !window._shSuppressSubnav) {
       subNav.style.display = "block";
+      subNav.classList.add("sh-subnav-ph");
+    } else {
+      subNav.classList.remove("sh-subnav-ph");
     }
     const anyActive = pills.some(p => _pillIsActive(p.href));
     subNav.innerHTML = `<div class="sh-mob-subnav-scroll">${pills.map((p, i) => {
