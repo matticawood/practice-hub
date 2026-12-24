@@ -316,6 +316,14 @@ if (!window.__showAsk && SH_SUBNAV.hub) {
     @media (max-width: 768px), (orientation: portrait) and (max-width: 1024px) {
       .sh-primary-nav { display: none; }
       .sh-hdr-left { flex: 1; gap: 0; }
+      /* Glassy sticky top bar on mobile, matching the sub-nav and bottom bar
+         so the whole mobile chrome reads as one frosted system. */
+      #app-header {
+        position: sticky; top: 0; z-index: 400;
+        background: rgba(18,18,18,.6);
+        -webkit-backdrop-filter: blur(16px) saturate(140%);
+        backdrop-filter: blur(16px) saturate(140%);
+      }
     }
     /* On a phone the header and the sub-nav are one piece of chrome, so the
        brand row should not sit in 13px of air above and below: that gap was
@@ -355,7 +363,9 @@ if (!window.__showAsk && SH_SUBNAV.hub) {
         display: flex;
         position: fixed;
         bottom: 0; left: 0; right: 0;
-        background: #141414;            /* solid neutral dark — uniform on every page */
+        background: rgba(18,18,18,.6);  /* glassy — frosted over the page content */
+        -webkit-backdrop-filter: blur(16px) saturate(140%);
+        backdrop-filter: blur(16px) saturate(140%);
         border-top: 1px solid rgba(255,255,255,.08);
         box-shadow: 0 -6px 20px -12px rgba(0,0,0,.5);
         padding-bottom: env(safe-area-inset-bottom, 0px);
@@ -414,7 +424,7 @@ if (!window.__showAsk && SH_SUBNAV.hub) {
       #sh-mob-subnav {
         display: none;  /* floating-header redesign: sub-nav moves into page content per section */
         position: sticky;
-        top: 0;
+        top: 44px;  /* sits just below the sticky 44px top header */
         left: 0; right: 0;
         /* 44px, not 54. The bar was half again as tall as it needed to be and
            that height was the single biggest piece of space above the fold on
