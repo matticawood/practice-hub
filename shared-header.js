@@ -2922,6 +2922,17 @@ window.initSharedHeader = function({ db, myEmail, myName, isAdmin, activePage = 
     // (profile, billing, etc.) so we never show an empty 54px strip.
     subNav.style.display = pills.length ? "" : "none";
     if (!pills.length) { subNav.innerHTML = ""; return; }
+    // Restore the horizontal sub-nav for the Practice (hub) section on mobile.
+    // The floating-header redesign hid this bar expecting each page to render its
+    // own sub-nav in its content; the hub pages don't yet (Dashboard/Pieces/
+    // Roadmap/Progress), so without this a phone has no way to move between them.
+    // A page that DOES provide its own in-content sub-nav opts out by setting
+    // window._shSuppressSubnav = true before this runs (the dashboard does, via
+    // its .nd-subnav). Desktop is untouched: the sidebar accordion hides this bar
+    // there with !important, which an inline display can't override.
+    if (section === "hub" && !window._shSuppressSubnav) {
+      subNav.style.display = "block";
+    }
     const anyActive = pills.some(p => _pillIsActive(p.href));
     subNav.innerHTML = `<div class="sh-mob-subnav-scroll">${pills.map((p, i) => {
       const isActive = _pillIsActive(p.href) || (!anyActive && i === 0);
