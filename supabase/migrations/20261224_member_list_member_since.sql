@@ -8,8 +8,10 @@ begin;
 -- earliest (Apr-Jun 2026) and spans nine months of genuine signups.
 --
 -- Returned preformatted as "Mon YYYY" (the tag's exact text). LEFT JOIN so a member
--- with no matching auth row still lists, with member_since null, and the client
--- simply omits the chip. Additive column: existing callers ignore it.
+-- with no matching auth row still lists; for those (e.g. Circle-era members who sign
+-- in under a different email) we fall back to allowed_emails.created_at, which Stripe
+-- confirmed matches their real customer-creation month (Apr 2026 for both current
+-- cases). Additive column: existing callers ignore it.
 drop function if exists public.member_list();
 create function public.member_list()
 returns table(member_key uuid, name text, headline text, location text, instrument text,
@@ -22,7 +24,7 @@ as $fn$
          ae.avatar_url, ae.badge, ae.bio, ae.website,
          ae.instagram, ae.twitter, ae.youtube,
          public.avatar_palette_index(mi.email), public.avatar_hue(mi.email),
-         to_char(au.created_at, 'Mon YYYY')
+         coalesce(to_char(au.created_at, 'Mon YYYY'), to_char(ae.created_at, 'Mon YYYY'))
   from allowed_emails ae
   join member_identities mi on mi.email = lower(ae.email)
   left join auth.users au on lower(au.email) = lower(ae.email)
