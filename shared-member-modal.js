@@ -488,18 +488,16 @@
     .mm-bio {
       font-size: 0.92rem; color: var(--text); line-height: 1.7; font-weight: 400;
     }
-    .mm-post-item {
-      background: var(--surface); border: 1.5px solid var(--border);
-      border-radius: 12px; padding: 13px 15px; margin-bottom: 9px;
-      cursor: pointer; box-shadow: 0 1px 2px rgba(17,19,27,.04);
-      transition: border-color .15s, box-shadow .15s;
-    }
-    .mm-post-item:hover { border-color: #d7d9df; box-shadow: 0 6px 20px rgba(17,19,27,.08); }
-    .mm-post-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 7px; }
-    .mm-post-title { font-size: 0.92rem; font-weight: 700; color: var(--text); line-height: 1.3; margin-bottom: 3px; }
+    /* Posts are a clean list: badge inline with the title, a hairline between
+       rows. No boxes — structure comes from the divider, matching the design. */
+    .mm-post-item { padding: 12px 0; cursor: pointer; }
+    .mm-post-item + .mm-post-item { border-top: 1px solid var(--border); }
+    .mm-post-head { display: flex; align-items: center; gap: 8px; margin-bottom: 5px; }
+    .mm-post-title { font-size: 0.9rem; font-weight: 700; color: var(--text); line-height: 1.3; }
+    .mm-post-item:hover .mm-post-title { color: var(--accent); }
     .mm-post-preview { font-size: 0.82rem; color: var(--text-muted); line-height: 1.5; white-space: pre-wrap;
-      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-    .mm-post-time { font-size: 0.72rem; color: var(--text-muted); white-space: nowrap; flex-shrink: 0; }
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-bottom: 4px; }
+    .mm-post-time { font-size: 0.74rem; color: var(--text-muted); }
     .mm-activity-item {
       display: flex; align-items: flex-start; gap: 12px;
       padding: 12px 0; border-bottom: 1px solid var(--border);
@@ -610,8 +608,8 @@
           <div class="mm-social" id="mm-social"></div>
         </aside>
         <div class="mm-main">
-          <div class="mm-sec" id="mm-learning" style="display:none"></div>
           <div class="mm-sec" id="mm-bio-sec"></div>
+          <div class="mm-sec" id="mm-learning" style="display:none"></div>
           <div class="mm-sec" id="mm-badges"></div>
           <div class="mm-sec" id="mm-feed-sec">
             <div class="mm-section-head">
@@ -667,12 +665,13 @@
     const badge = pt
       ? `<span class="post-type-badge" style="color:${pt.badgeFg||pt.color};background:${pt.badgeBg||pt.bg};border-color:transparent">${escHtml(pt.short || pt.label)}</span>`
       : "";
-    const title = p.title ? `<div class="mm-post-title">${escHtml(p.title)}</div>` : "";
+    const title = p.title ? `<span class="mm-post-title">${escHtml(p.title)}</span>` : "";
     let body = p.content ? `<div class="mm-post-preview">${escHtml(p.content)}</div>` : "";
     if (!p.title && !p.content && p.type === "practice_log") body = `<div class="mm-post-preview">Shared a practice session.</div>`;
     return `<div class="mm-post-item" onclick="MemberModal._postClick('${p.id}')">
-        <div class="mm-post-head">${badge}<span class="mm-post-time">${relativeTime(p.created_at)}</span></div>
-        ${title}${body}
+        <div class="mm-post-head">${badge}${title}</div>
+        ${body}
+        <div class="mm-post-time">${relativeTime(p.created_at)}</div>
       </div>`;
   }
 
