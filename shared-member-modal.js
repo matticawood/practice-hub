@@ -481,9 +481,10 @@
     /* "Now playing" — the pieces they are learning. */
     .mm-learn-item { display: flex; align-items: center; gap: 12px; padding: 11px 0; }
     .mm-learn-item + .mm-learn-item { border-top: 1px solid var(--border); }
-    /* Teal, so "Now playing" (current repertoire) reads distinct from the purple
-       used for practice sessions and practice-log posts. */
-    .mm-learn-ico { width: 34px; height: 34px; border-radius: 10px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; color: #fff; background: #0f766e; }
+    /* Neutral slate: "Now playing" is reference info (current repertoire), not a
+       feed event type, so it stays off the event-colour wheel and reads distinct
+       from the purple of practice sessions / practice-log posts. */
+    .mm-learn-ico { width: 34px; height: 34px; border-radius: 10px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; color: #fff; background: #475569; }
     .mm-learn-ico svg { width: 17px; height: 17px; }
     .mm-learn-title { font-size: 0.9rem; font-weight: 700; color: var(--text); line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .mm-learn-comp { font-size: 0.76rem; color: var(--text-muted); margin-top: 1px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
