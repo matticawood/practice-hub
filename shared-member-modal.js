@@ -362,7 +362,7 @@
     .member-modal {
       background: var(--surface);
       border-radius: 18px; width: 100%; max-width: 760px; max-height: 88vh;
-      display: grid; grid-template-columns: 262px 1fr;
+      display: grid; grid-template-columns: 262px 1fr; grid-template-rows: minmax(0, 1fr);
       position: relative; overflow: hidden; color: var(--text);
       box-shadow: 0 24px 60px -14px rgba(0,0,0,.4);
       animation: memberModalIn .2s cubic-bezier(.22,.61,.36,1);
@@ -384,9 +384,10 @@
       padding: 32px 24px 26px;
       display: flex; flex-direction: column; align-items: center; text-align: center; gap: 22px;
     }
-    /* White content pane: the member's own scroll area. */
+    /* White content pane: the member's own scroll area. min-height:0 lets the
+       grid cell shrink below its content so it scrolls instead of growing the modal. */
     .mm-main {
-      background: var(--surface); min-width: 0;
+      background: var(--surface); min-width: 0; min-height: 0;
       overflow-y: auto; padding: 28px 26px;
       display: flex; flex-direction: column; gap: 26px;
     }
@@ -498,21 +499,21 @@
     .mm-post-preview { font-size: 0.82rem; color: var(--text-muted); line-height: 1.5; white-space: pre-wrap;
       display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-bottom: 4px; }
     .mm-post-time { font-size: 0.74rem; color: var(--text-muted); }
-    .mm-activity-item {
-      display: flex; align-items: flex-start; gap: 12px;
-      padding: 12px 0; border-bottom: 1px solid var(--border);
+    /* Activity: the same clean list language as Posts — solid icon chip, two
+       tight lines (what + when), hairline between rows. No faded tinted circles. */
+    .mm-activity-item { display: flex; align-items: center; gap: 12px; padding: 12px 0; }
+    .mm-activity-item + .mm-activity-item { border-top: 1px solid var(--border); }
+    .mm-activity-ico {
+      width: 36px; height: 36px; border-radius: 10px; flex-shrink: 0;
+      display: flex; align-items: center; justify-content: center;
+      background: var(--practice, #8b5cf6); color: #fff;
     }
-    .mm-activity-item:last-child { border-bottom: none; }
-    .mm-activity-icon {
-      width: 36px; height: 36px; border-radius: 50%; flex-shrink: 0;
-      display: flex; align-items: center; justify-content: center; font-size: 1rem;
-    }
-    .mm-act-ach-icon { width: 40px; height: 40px; }
-    .mm-act-ach-icon > svg { width: 26px; height: 26px; }
+    .mm-activity-ico svg { width: 17px; height: 17px; }
+    .mm-act-ach-icon { width: 38px; height: 38px; }
+    .mm-act-ach-icon > svg { width: 24px; height: 24px; }
     .mm-activity-body { flex: 1; min-width: 0; }
-    .mm-activity-title { font-size: 0.88rem; color: var(--text); font-weight: 600; line-height: 1.3; }
-    .mm-activity-desc { font-size: 0.78rem; color: var(--text-muted); margin-top: 2px; line-height: 1.3; }
-    .mm-activity-time { font-size: 0.72rem; color: var(--text-muted); margin-top: 3px; }
+    .mm-activity-title { font-size: 0.9rem; color: var(--text); font-weight: 700; line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .mm-activity-meta { font-size: 0.76rem; color: var(--text-muted); margin-top: 2px; font-variant-numeric: tabular-nums; }
     .mm-tab-empty { display: flex; flex-direction: column; align-items: center; gap: 11px; text-align: center; padding: 46px 20px; color: var(--text-muted); font-size: 0.85rem; }
     .mm-tab-empty svg { width: 30px; height: 30px; color: var(--border); }
     .mm-tab-empty span { max-width: 240px; line-height: 1.5; }
@@ -609,8 +610,8 @@
         </aside>
         <div class="mm-main">
           <div class="mm-sec" id="mm-bio-sec"></div>
-          <div class="mm-sec" id="mm-learning" style="display:none"></div>
           <div class="mm-sec" id="mm-badges"></div>
+          <div class="mm-sec" id="mm-learning" style="display:none"></div>
           <div class="mm-sec" id="mm-feed-sec">
             <div class="mm-section-head">
               <div class="mm-seg" role="tablist">
@@ -740,28 +741,23 @@
       const row   = item.data;
       const ach   = ACH[row.achievement_id] || {};
       const aname = ach.name || row.achievement_id || "Achievement";
-      const adesc = ach.desc || "";
       const cat   = ACH_CAT[row.achievement_id] || "sessions";
       const col   = _BADGE_PALETTE[cat] || _BADGE_PALETTE.sessions;
-      const badge = achBadgeSVG(row.achievement_id, 38);
+      const badge = achBadgeSVG(row.achievement_id, 24);
       return `<div class="mm-activity-item">
         <span class="feed-ach-icon mm-act-ach-icon" style="--g0:${col[0]}26;--g1:${col[1]}66;--g2:${col[1]}">${badge}</span>
         <div class="mm-activity-body">
           <div class="mm-activity-title" style="color:${col[2]}">${escHtml(aname)}</div>
-          ${adesc ? `<div class="mm-activity-desc">${escHtml(adesc)}</div>` : ""}
-          <div class="mm-activity-time">Achievement · ${relativeTime(row.earned_at)}</div>
+          <div class="mm-activity-meta">Earned a badge · ${relativeTime(row.earned_at)}</div>
         </div>
       </div>`;
     }
     const row = item.data;
     return `<div class="mm-activity-item">
-      <div class="mm-activity-icon" style="background:rgba(245,197,24,.08);border:1px solid rgba(245,197,24,.2)">
-        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="#f5c518" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-      </div>
+      <span class="mm-activity-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg></span>
       <div class="mm-activity-body">
         <div class="mm-activity-title">Practice session</div>
-        <div class="mm-activity-desc">${formatMinutes(row.duration_minutes || 0)}</div>
-        <div class="mm-activity-time">${relativeTime(row.session_date)}</div>
+        <div class="mm-activity-meta">${formatMinutes(row.duration_minutes || 0)} · ${relativeTime(row.session_date)}</div>
       </div>
     </div>`;
   }
