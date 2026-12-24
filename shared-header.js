@@ -544,10 +544,16 @@ if (!window.__showAsk && SH_SUBNAV.hub) {
       /* ── Placeholder hub bar: translucent glass, tabs spread evenly across the
          top. Interim look until the per-page in-content sub-nav lands with the
          new dashboard. .sh-subnav-ph is added by _updateNav for the hub bar only. ── */
+      /* Default sub-nav = dark SOLID bar. Light pages (feedback etc.) show it over
+         light content, so it stays a solid dark strip, not glass. */
       #sh-mob-subnav.sh-subnav-ph {
-        /* Same glass as the header (same opacity + blur) so the two read as one
-           panel; the fade lives here, carrying the header's material down into
-           the page content. No bottom border — a line would re-introduce a seam. */
+        background: #141414;
+        border-bottom: 1px solid rgba(255,255,255,.08);
+      }
+      /* On the dark glass pages the sub-nav takes the header's exact glass (same
+         gradient, opacity, blur) and drops its border so header + sub-nav read as
+         one panel that carries the fade down into the content. */
+      html.sh-glass-nav #sh-mob-subnav.sh-subnav-ph {
         background: linear-gradient(180deg, rgba(11,11,14,.92), rgba(11,11,14,.5) 72%, transparent);
         -webkit-backdrop-filter: blur(13px);
         backdrop-filter: blur(13px);
@@ -2762,14 +2768,19 @@ window.initSharedHeader = function({ db, myEmail, myName, isAdmin, activePage = 
   }
   activePage = _resolveSection();
 
-  // Glass mobile chrome is opt-in per section. Every section gets it EXCEPT
-  // community, which keeps its own existing chrome (its page styles #app-header
-  // directly and must stay as it is). The class gates the glass CSS; without it
-  // the header/bottom bar fall back to the plain solid defaults.
-  if (activePage === "community") {
-    document.documentElement.classList.remove("sh-glass-nav");
-  } else {
+  // Glass mobile chrome applies only to the DARK pages. Light pages (billing,
+  // feedback, privacy, What's New, profile, focus, content-feed, chat...) and
+  // community keep their plain chrome; a dark glass bar would clash over light
+  // content. This is an explicit allowlist of the dark pages, matched on the
+  // file's base name so it survives Netlify's .html-stripped pretty URLs and any
+  // ?query. The class gates the glass CSS; without it the header/bottom bar fall
+  // back to the plain solid defaults (and a sub-nav renders dark/solid).
+  var _pageBase = (location.pathname.replace(/\/+$/, "").split("/").pop() || "").replace(/\.html$/i, "").toLowerCase();
+  var SH_GLASS_PAGES = ["clinic-booking", "courses", "events", "learn", "practice-log", "resources", "tools"];
+  if (SH_GLASS_PAGES.indexOf(_pageBase) !== -1) {
     document.documentElement.classList.add("sh-glass-nav");
+  } else {
+    document.documentElement.classList.remove("sh-glass-nav");
   }
 
   // Show header
