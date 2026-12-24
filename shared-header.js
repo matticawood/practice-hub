@@ -320,7 +320,7 @@ if (!window.__showAsk && SH_SUBNAV.hub) {
          body.nd-on treatment so every page's mobile chrome is the NEW nav, not
          the old solid bar: a frosted bar that fades to transparent so content
          scrolls behind it. Border/shadow off; sticky so the blur reads. */
-      #app-header {
+      html.sh-glass-nav #app-header {
         position: sticky; top: 0; z-index: 400;
         border-bottom: none; box-shadow: none;
         background: linear-gradient(180deg, rgba(11,11,14,.92), rgba(11,11,14,.5) 72%, transparent);
@@ -330,7 +330,7 @@ if (!window.__showAsk && SH_SUBNAV.hub) {
       /* When the hub sub-nav follows the header, the header must NOT fade at its
          base: it stays solid so it meets the sub-nav with no see-through seam.
          The sub-nav then carries the fade into the content (see .sh-subnav-ph). */
-      #app-header.sh-hdr-has-subnav {
+      html.sh-glass-nav #app-header.sh-hdr-has-subnav {
         background: rgba(11,11,14,.92);
       }
     }
@@ -372,15 +372,20 @@ if (!window.__showAsk && SH_SUBNAV.hub) {
         display: flex;
         position: fixed;
         bottom: 0; left: 0; right: 0;
-        /* Glass bottom bar, ported from the new dashboard's body.nd-on treatment
-           so it matches the top bar: a frosted bar fading up into transparency. */
+        background: #141414;            /* solid default — community keeps this */
+        border-top: 1px solid rgba(255,255,255,.08);
+        box-shadow: 0 -6px 20px -12px rgba(0,0,0,.5);
+        padding-bottom: env(safe-area-inset-bottom, 0px);
+        z-index: 500;
+      }
+      /* Glass bottom bar on glass-nav sections, ported from the dashboard's
+         body.nd-on treatment to match the top bar: frosted, fading up into
+         transparency. Community is excluded (no .sh-glass-nav) and stays solid. */
+      html.sh-glass-nav #sh-mob-bottom-bar {
         background: linear-gradient(0deg, rgba(11,11,14,.96), rgba(11,11,14,.68) 72%, transparent);
         -webkit-backdrop-filter: blur(13px);
         backdrop-filter: blur(13px);
         border-top: none;
-        box-shadow: 0 -6px 20px -12px rgba(0,0,0,.5);
-        padding-bottom: env(safe-area-inset-bottom, 0px);
-        z-index: 500;
       }
       /* Hide the bottom nav while the on-screen keyboard is up — otherwise the
          fixed bar floats above the keyboard with a visible gap when you scroll. */
@@ -2756,6 +2761,16 @@ window.initSharedHeader = function({ db, myEmail, myName, isAdmin, activePage = 
     return basePage;
   }
   activePage = _resolveSection();
+
+  // Glass mobile chrome is opt-in per section. Every section gets it EXCEPT
+  // community, which keeps its own existing chrome (its page styles #app-header
+  // directly and must stay as it is). The class gates the glass CSS; without it
+  // the header/bottom bar fall back to the plain solid defaults.
+  if (activePage === "community") {
+    document.documentElement.classList.remove("sh-glass-nav");
+  } else {
+    document.documentElement.classList.add("sh-glass-nav");
+  }
 
   // Show header
   const header = document.getElementById("app-header");
