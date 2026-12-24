@@ -997,7 +997,7 @@
         wrap.innerHTML = "";
       } else {
         const rows = [
-          { l: "Practised", zero: totalMin <= 0, suffix: `<small>${unit}</small>` },
+          { l: "Practiced", zero: totalMin <= 0, suffix: `<small>${unit}</small>` },
           { l: "Pieces",    zero: pieceCount <= 0, suffix: "" },
           { l: "Badges",    zero: achCount <= 0, suffix: "" },
         ];
