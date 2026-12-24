@@ -72,15 +72,17 @@
   function _mmEmptyState(iconPaths, text) {
     return `<div class="mm-tab-empty"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${iconPaths}</svg><span>${escHtml(text)}</span></div>`;
   }
-  // About stat tiles — solid coloured icon chips, same language as the community
-  // side-rail "This week in the room" tiles.
+  // About stat readout — the exact "This week in the room" pattern: a solid colour
+  // icon chip on the left, number + label beside it, split by hairline dividers.
+  const _STROKE = 'fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"';
   const _MM_STAT_META = [
-    { lbl: "Practised",    bg: "#8b5cf6", fg: "#fff",     ic: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>' },
-    { lbl: "Pieces",       bg: "#3b82f6", fg: "#fff",     ic: '<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>' },
-    { lbl: "Achievements", bg: "#f5c518", fg: "#4a3500",  ic: '<circle cx="12" cy="8" r="6"/><path d="M15.477 12.89 17 22l-5-3-5 3 1.523-9.11"/>' },
+    { lbl: "Streak",    bg: "#f5c518", fg: "#4a3500", svg: `<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.07-2.14-.22-4.05 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.15.43-2.29 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg>` },
+    { lbl: "Practised", bg: "#8b5cf6", fg: "#fff",    svg: `<svg viewBox="0 0 24 24" ${_STROKE}><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>` },
+    { lbl: "Pieces",    bg: "#3b82f6", fg: "#fff",    svg: `<svg viewBox="0 0 24 24" ${_STROKE}><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>` },
+    { lbl: "Badges",    bg: "#059669", fg: "#fff",    svg: `<svg viewBox="0 0 24 24" ${_STROKE}><circle cx="12" cy="8" r="6"/><path d="M15.477 12.89 17 22l-5-3-5 3 1.523-9.11"/></svg>` },
   ];
   function _mmStatTileHTML(m, inner) {
-    return `<div class="mm-stat"><div class="mm-stat-ic" style="background:${m.bg};color:${m.fg}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${m.ic}</svg></div><div class="mm-stat-body">${inner}<div class="mm-stat-lbl">${m.lbl}</div></div></div>`;
+    return `<div class="mm-stat"><div class="mm-stat-ic" style="background:${m.bg};color:${m.fg}">${m.svg}</div><div class="mm-stat-body">${inner}<div class="mm-stat-lbl">${m.lbl}</div></div></div>`;
   }
 
   /* ───────────────────────── achievement catalogue ────────────────────────── */
@@ -383,7 +385,7 @@
       display: flex; flex-direction: column; align-items: center; text-align: center; gap: 5px;
       padding: 30px 24px 20px;
       border-bottom: 1px solid var(--border); flex-shrink: 0;
-      background: linear-gradient(180deg, var(--mm-tint, var(--surface-2)) 0%, var(--surface) 76%);
+      background: var(--surface);
     }
     #mm-avatar { position: relative; display: inline-block; flex-shrink: 0; }
     .member-modal-avatar, .member-modal-avatar-initials {
@@ -458,20 +460,23 @@
     .mm-about-value { font-size: 0.9rem; color: var(--text-muted); line-height: 1.7; font-weight: 400; }
     /* App-style stats strip — gives the About tab structure so it reads like a
        profile screen, not a document. Neutral surface tiles (not a tinted box). */
-    .mm-stats { display: flex; gap: 9px; margin-bottom: 20px; }
-    .mm-stat {
-      flex: 1; min-width: 0; text-align: center;
-      display: flex; flex-direction: column; align-items: center; gap: 8px;
-      background: var(--surface-2); border: 1px solid var(--border);
-      border-radius: 12px; padding: 14px 8px 12px;
+    .mm-stats {
+      display: grid; grid-template-columns: 1fr 1fr; margin-bottom: 20px;
+      border: 1px solid var(--border); border-radius: 14px; overflow: hidden;
+      background: var(--surface);
     }
+    .mm-stat {
+      display: flex; align-items: center; gap: 11px; min-width: 0; padding: 14px;
+    }
+    .mm-stat:nth-child(1), .mm-stat:nth-child(2) { border-bottom: 1px solid var(--border); }
+    .mm-stat:nth-child(odd) { border-right: 1px solid var(--border); }
     .mm-stat-ic {
-      width: 32px; height: 32px; border-radius: 9px; flex-shrink: 0;
+      width: 40px; height: 40px; border-radius: 11px; flex-shrink: 0;
       display: flex; align-items: center; justify-content: center; color: #fff;
     }
-    .mm-stat-ic svg { width: 17px; height: 17px; }
-    .mm-stat-body { min-width: 0; }
-    .mm-stat-num { font-size: 1.18rem; font-weight: 800; color: var(--text); line-height: 1.05; letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
+    .mm-stat-ic svg { width: 20px; height: 20px; }
+    .mm-stat-body { min-width: 0; text-align: left; }
+    .mm-stat-num { font-size: 1.32rem; font-weight: 800; color: var(--text); line-height: 1; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
     .mm-stat-num small { font-size: 0.72rem; font-weight: 800; }
     /* Zero reads quiet, not like a failed load. */
     .mm-stat-num.is-zero { color: var(--text-muted); font-weight: 700; opacity: .65; }
@@ -479,6 +484,7 @@
     .mm-stat-skeleton { color: var(--border); }
     /* Streak chip in the hero (current streak) */
     .member-modal-streak { margin-top: 9px; min-height: 0; }
+    .member-modal-streak:empty { display: none; margin: 0; }
     .mm-streak-chip {
       display: inline-flex; align-items: center; gap: 5px;
       font-size: 0.74rem; font-weight: 700; color: #4a3500;
@@ -499,17 +505,8 @@
        soft gold quotation mark so it reads as the member's own words, not a
        document. Cohesive with the tiles above; gives the text an identity. */
     .mm-bio {
-      position: relative;
-      background: var(--surface-2); border: 1px solid var(--border); border-radius: 12px;
-      padding: 30px 18px 16px;
+      border-left: 3px solid var(--accent); padding: 2px 0 2px 15px;
       font-size: 0.9rem; color: var(--text); line-height: 1.62; font-weight: 400;
-    }
-    .mm-bio::before {
-      content: "\\201C";
-      position: absolute; top: 7px; left: 13px;
-      font-family: Georgia, "Times New Roman", serif;
-      font-size: 2.4rem; line-height: 1; color: var(--accent); opacity: .42;
-      pointer-events: none;
     }
     .mm-social-links { display: flex; gap: 8px; flex-wrap: wrap; }
     .mm-social-links a {
@@ -853,9 +850,6 @@
     } else {
       avatarEl.innerHTML = `<div class="member-modal-avatar-initials${fClass}" style="background:${col.bg};color:${col.fg}">${_memberInitials(name)}</div>${tickSvg}`;
     }
-    const heroEl = document.querySelector(".member-modal-hero");
-    if (heroEl) heroEl.style.setProperty("--mm-tint", m.avatar_url ? "var(--surface-2)" : col.bg);
-
     document.getElementById("mm-name").textContent = name;
     document.getElementById("mm-badge").innerHTML = (m.badge && !isFounding) ? `<div class="member-modal-badge">${escHtml(m.badge)}</div>` : "";
     const since = _mmMemberSince(m);
@@ -990,18 +984,27 @@
     if (wrap) {
       const totalH = totalMin >= 60 ? Math.round(totalMin / 60) : totalMin;
       const unit = totalMin >= 60 ? "h" : "m";
-      wrap.innerHTML = _MM_STAT_META.map(m => _mmStatTileHTML(m, `<div class="mm-stat-num">0</div>`)).join("");
-      const nums = wrap.querySelectorAll(".mm-stat-num");
-      _animateStat(nums[0], totalH, `<small>${unit}</small>`);
-      _animateStat(nums[1], pieceCount, "");
-      _animateStat(nums[2], achCount, "");
-      // A zero reads quiet (muted), so an inactive member's strip doesn't look broken.
-      nums[0].classList.toggle("is-zero", totalMin <= 0);
-      nums[1].classList.toggle("is-zero", pieceCount <= 0);
-      nums[2].classList.toggle("is-zero", achCount <= 0);
+      const streak = _mmStreak.current || 0;
+      // Nothing earned yet -> show nothing, never a block of zeros.
+      if (!(streak > 0 || totalMin > 0 || pieceCount > 0 || achCount > 0)) {
+        wrap.remove();
+      } else {
+        wrap.innerHTML = _MM_STAT_META.map(m => _mmStatTileHTML(m, `<div class="mm-stat-num">0</div>`)).join("");
+        const nums = wrap.querySelectorAll(".mm-stat-num");
+        _animateStat(nums[0], streak, "");
+        _animateStat(nums[1], totalH, `<small>${unit}</small>`);
+        _animateStat(nums[2], pieceCount, "");
+        _animateStat(nums[3], achCount, "");
+        // A zero reads quiet (muted), not like a failed load.
+        nums[0].classList.toggle("is-zero", streak <= 0);
+        nums[1].classList.toggle("is-zero", totalMin <= 0);
+        nums[2].classList.toggle("is-zero", pieceCount <= 0);
+        nums[3].classList.toggle("is-zero", achCount <= 0);
+      }
     }
+    // Streak now lives in the stat readout, not as a separate hero chip.
     const streakEl = document.getElementById("mm-streak");
-    if (streakEl) streakEl.innerHTML = _mmStreak.current >= 1 ? _streakChipHTML(_mmStreak.current) : "";
+    if (streakEl) streakEl.innerHTML = "";
 
     // "Now learning" — only shown when they have pieces in progress (celebrates, never empty).
     const learnEl = document.getElementById("mm-learning");
