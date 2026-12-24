@@ -316,13 +316,16 @@ if (!window.__showAsk && SH_SUBNAV.hub) {
     @media (max-width: 768px), (orientation: portrait) and (max-width: 1024px) {
       .sh-primary-nav { display: none; }
       .sh-hdr-left { flex: 1; gap: 0; }
-      /* Glassy sticky top bar on mobile, matching the sub-nav and bottom bar
-         so the whole mobile chrome reads as one frosted system. */
+      /* Glass top bar on mobile. Ported verbatim from the new dashboard's
+         body.nd-on treatment so every page's mobile chrome is the NEW nav, not
+         the old solid bar: a frosted bar that fades to transparent so content
+         scrolls behind it. Border/shadow off; sticky so the blur reads. */
       #app-header {
         position: sticky; top: 0; z-index: 400;
-        background: rgba(18,18,18,.6);
-        -webkit-backdrop-filter: blur(16px) saturate(140%);
-        backdrop-filter: blur(16px) saturate(140%);
+        border-bottom: none; box-shadow: none;
+        background: linear-gradient(180deg, rgba(11,11,14,.92), rgba(11,11,14,.5) 72%, transparent);
+        -webkit-backdrop-filter: blur(13px);
+        backdrop-filter: blur(13px);
       }
     }
     /* On a phone the header and the sub-nav are one piece of chrome, so the
@@ -363,10 +366,12 @@ if (!window.__showAsk && SH_SUBNAV.hub) {
         display: flex;
         position: fixed;
         bottom: 0; left: 0; right: 0;
-        background: rgba(18,18,18,.6);  /* glassy — frosted over the page content */
-        -webkit-backdrop-filter: blur(16px) saturate(140%);
-        backdrop-filter: blur(16px) saturate(140%);
-        border-top: 1px solid rgba(255,255,255,.08);
+        /* Glass bottom bar, ported from the new dashboard's body.nd-on treatment
+           so it matches the top bar: a frosted bar fading up into transparency. */
+        background: linear-gradient(0deg, rgba(11,11,14,.96), rgba(11,11,14,.68) 72%, transparent);
+        -webkit-backdrop-filter: blur(13px);
+        backdrop-filter: blur(13px);
+        border-top: none;
         box-shadow: 0 -6px 20px -12px rgba(0,0,0,.5);
         padding-bottom: env(safe-area-inset-bottom, 0px);
         z-index: 500;
@@ -529,9 +534,9 @@ if (!window.__showAsk && SH_SUBNAV.hub) {
          top. Interim look until the per-page in-content sub-nav lands with the
          new dashboard. .sh-subnav-ph is added by _updateNav for the hub bar only. ── */
       #sh-mob-subnav.sh-subnav-ph {
-        background: rgba(18,18,18,.5);
-        -webkit-backdrop-filter: blur(16px) saturate(140%);
-        backdrop-filter: blur(16px) saturate(140%);
+        background: rgba(11,11,14,.72);
+        -webkit-backdrop-filter: blur(13px);
+        backdrop-filter: blur(13px);
         border-bottom: 1px solid rgba(255,255,255,.08);
       }
       #sh-mob-subnav.sh-subnav-ph .sh-mob-subnav-scroll {
