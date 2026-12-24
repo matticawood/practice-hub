@@ -358,17 +358,22 @@
       background: rgba(0,0,0,.45);
       display: flex; align-items: center; justify-content: center;
       padding: 16px;
+      opacity: 0; transition: opacity .2s ease;
     }
+    .member-modal-backdrop.mm-open { opacity: 1; }
     .member-modal {
       background: var(--surface);
-      border-radius: 18px; width: 100%; max-width: 760px; max-height: 88vh;
-      display: grid; grid-template-columns: 262px 1fr; grid-template-rows: minmax(0, 1fr);
+      border-radius: 18px; width: 100%; max-width: 900px; max-height: 88vh;
+      display: grid; grid-template-columns: 280px 1fr; grid-template-rows: minmax(0, 1fr);
       position: relative; overflow: hidden; color: var(--text);
       box-shadow: 0 24px 60px -14px rgba(0,0,0,.4);
-      animation: memberModalIn .2s cubic-bezier(.22,.61,.36,1);
+      transform: translateY(16px);
+      transition: transform .28s cubic-bezier(.22,.61,.36,1);
     }
-    @keyframes memberModalIn { from { opacity: 0; transform: translateY(14px) scale(.97); } to { opacity: 1; transform: none; } }
-    @media (prefers-reduced-motion: reduce) { .member-modal { animation: none; } }
+    .member-modal-backdrop.mm-open .member-modal { transform: none; }
+    @media (prefers-reduced-motion: reduce) {
+      .member-modal-backdrop, .member-modal { transition: none; }
+    }
     .member-modal-close {
       position: absolute; top: 14px; right: 14px; z-index: 3;
       background: rgba(255,255,255,.7); border: 1px solid var(--border); color: var(--text-muted);
@@ -481,10 +486,10 @@
     /* "Now playing" — the pieces they are learning. */
     .mm-learn-item { display: flex; align-items: center; gap: 12px; padding: 11px 0; }
     .mm-learn-item + .mm-learn-item { border-top: 1px solid var(--border); }
-    /* Neutral slate: "Now playing" is reference info (current repertoire), not a
-       feed event type, so it stays off the event-colour wheel and reads distinct
-       from the purple of practice sessions / practice-log posts. */
-    .mm-learn-ico { width: 34px; height: 34px; border-radius: 10px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; color: #fff; background: #475569; }
+    /* "Now playing" (current repertoire) uses the piece/practice purple. The
+       practice-session icon in Activity is a different glyph so they don't read
+       as the same thing. */
+    .mm-learn-ico { width: 34px; height: 34px; border-radius: 10px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; color: #fff; background: #8b5cf6; }
     .mm-learn-ico svg { width: 17px; height: 17px; }
     .mm-learn-title { font-size: 0.9rem; font-weight: 700; color: var(--text); line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .mm-learn-comp { font-size: 0.76rem; color: var(--text-muted); margin-top: 1px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -570,11 +575,18 @@
         max-height: calc(100dvh - 94px - env(safe-area-inset-bottom, 0px));
       }
     }
-    /* Mobile: the two panes stack and the whole modal scrolls. The ink panel
-       becomes a top band with the identity laid out horizontally, so it stays a
-       designed band and never collapses into a flat list. */
+    /* Mobile: a bottom sheet that slides up from the bottom (matching the app's
+       other mobile pop-outs). The two panes stack and the whole sheet scrolls;
+       the ink panel becomes a horizontal identity band. */
     @media (max-width: 620px) {
-      .member-modal { display: flex; flex-direction: column; overflow-y: auto; }
+      .member-modal-backdrop { align-items: flex-end; padding: 0; }
+      .member-modal {
+        display: flex; flex-direction: column; overflow-y: auto;
+        max-width: none; width: 100%;
+        border-radius: 18px 18px 0 0;
+        max-height: 92vh; max-height: 92dvh;
+        transform: translateY(100%);
+      }
       .mm-side { align-items: stretch; text-align: left; gap: 18px; padding: 24px 20px; }
       .mm-id-group { flex-direction: row; align-items: center; gap: 15px; }
       .mm-id { align-items: flex-start; gap: 5px; }
@@ -588,7 +600,7 @@
       .mm-sl-l { font-size: 0.58rem; }
       .mm-sl-v { font-size: 1.3rem; }
       .mm-social { justify-content: flex-start; }
-      .mm-main { overflow-y: visible; padding: 22px 20px; }
+      .mm-main { overflow-y: visible; padding: 22px 20px calc(22px + env(safe-area-inset-bottom, 0px)); }
     }
   `;
 
@@ -758,7 +770,7 @@
     }
     const row = item.data;
     return `<div class="mm-activity-item">
-      <span class="mm-activity-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg></span>
+      <span class="mm-activity-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6l2.5 18h-11z"/><path d="M6.6 16h10.8"/><path d="M14 16l1-7"/></svg></span>
       <div class="mm-activity-body">
         <div class="mm-activity-title">Practice session</div>
         <div class="mm-activity-meta">${formatMinutes(row.duration_minutes || 0)} · ${relativeTime(row.session_date)}</div>
@@ -811,8 +823,12 @@
   }
 
   function close(e) {
-    if (e && e.target !== document.getElementById("member-modal-backdrop")) return;
-    document.getElementById("member-modal-backdrop").style.display = "none";
+    const bd = document.getElementById("member-modal-backdrop");
+    if (e && e.target !== bd) return;
+    // Slide/fade out, then hide once the transition has run (with a timeout fallback).
+    bd.classList.remove("mm-open");
+    const hide = () => { bd.style.display = "none"; };
+    setTimeout(hide, 300);
     document.body.style.overflow = "";
     _mmEmail = null; _mmKey = null;
     if (_mmIO) { _mmIO.disconnect(); _mmIO = null; }
@@ -1038,14 +1054,15 @@
     // rather than racing ahead of the fetch on an empty shell.
     _populate(m);
     const bd = document.getElementById("member-modal-backdrop");
+    bd.classList.remove("mm-open");       // start from the closed (off-screen) state
     bd.style.display = "flex";
     document.body.style.overflow = "hidden";
     const main = document.querySelector(".mm-main");
     if (main) main.scrollTop = 0;
-    // Force the entrance animation to (re)play on every open. Clearing the inline
-    // value falls back to the stylesheet, which is `none` under reduced-motion.
-    const card = bd.querySelector(".member-modal");
-    if (card) { card.style.animation = "none"; void card.offsetWidth; card.style.animation = ""; }
+    // Add the open class on the next frame so the fade + slide-up transition runs
+    // (centered card on desktop, bottom sheet on mobile).
+    void bd.offsetWidth;
+    requestAnimationFrame(() => bd.classList.add("mm-open"));
     _loadStats(m.member_key);
     loadMemberBadges();     // earned-badge rail
     loadMemberPosts();      // default feed (Posts)
