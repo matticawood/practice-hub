@@ -327,6 +327,12 @@ if (!window.__showAsk && SH_SUBNAV.hub) {
         -webkit-backdrop-filter: blur(13px);
         backdrop-filter: blur(13px);
       }
+      /* When the hub sub-nav follows the header, the header must NOT fade at its
+         base: it stays solid so it meets the sub-nav with no see-through seam.
+         The sub-nav then carries the fade into the content (see .sh-subnav-ph). */
+      #app-header.sh-hdr-has-subnav {
+        background: rgba(11,11,14,.92);
+      }
     }
     /* On a phone the header and the sub-nav are one piece of chrome, so the
        brand row should not sit in 13px of air above and below: that gap was
@@ -534,10 +540,13 @@ if (!window.__showAsk && SH_SUBNAV.hub) {
          top. Interim look until the per-page in-content sub-nav lands with the
          new dashboard. .sh-subnav-ph is added by _updateNav for the hub bar only. ── */
       #sh-mob-subnav.sh-subnav-ph {
-        background: rgba(11,11,14,.72);
+        /* Same glass as the header (same opacity + blur) so the two read as one
+           panel; the fade lives here, carrying the header's material down into
+           the page content. No bottom border — a line would re-introduce a seam. */
+        background: linear-gradient(180deg, rgba(11,11,14,.92), rgba(11,11,14,.5) 72%, transparent);
         -webkit-backdrop-filter: blur(13px);
         backdrop-filter: blur(13px);
-        border-bottom: 1px solid rgba(255,255,255,.08);
+        border-bottom: none;
       }
       #sh-mob-subnav.sh-subnav-ph .sh-mob-subnav-scroll {
         justify-content: space-around;
@@ -2965,11 +2974,16 @@ window.initSharedHeader = function({ db, myEmail, myName, isAdmin, activePage = 
     // window._shSuppressSubnav = true before this runs (the dashboard does, via
     // its .nd-subnav). Desktop is untouched: the sidebar accordion hides this bar
     // there with !important, which an inline display can't override.
+    var _hdrEl = document.getElementById("app-header");
     if (section === "hub" && !window._shSuppressSubnav) {
       subNav.style.display = "block";
       subNav.classList.add("sh-subnav-ph");
+      // Header stops fading at its own base so it meets the sub-nav seamlessly;
+      // the sub-nav carries the fade into the content below (one glass panel).
+      if (_hdrEl) _hdrEl.classList.add("sh-hdr-has-subnav");
     } else {
       subNav.classList.remove("sh-subnav-ph");
+      if (_hdrEl) _hdrEl.classList.remove("sh-hdr-has-subnav");
     }
     const anyActive = pills.some(p => _pillIsActive(p.href));
     subNav.innerHTML = `<div class="sh-mob-subnav-scroll">${pills.map((p, i) => {
