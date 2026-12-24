@@ -333,6 +333,17 @@ if (!window.__showAsk && SH_SUBNAV.hub) {
       html.sh-glass-nav #app-header.sh-hdr-has-subnav {
         background: rgba(11,11,14,.92);
       }
+      /* Light (non-glass) pages that show the sub-nav: the sub-nav is a solid
+         dark bar, so the header must match it — a dark sub-nav under a light
+         header looks broken. Make the header a solid dark sticky bar too, so
+         header + sub-nav read as one dark nav block over the light content.
+         (Glass pages are handled by the html.sh-glass-nav rules above, which
+         out-specify this one.) */
+      #app-header.sh-hdr-has-subnav {
+        position: sticky; top: 0; z-index: 400;
+        background: #141414;
+        border-bottom: none; box-shadow: none;
+      }
     }
     /* On a phone the header and the sub-nav are one piece of chrome, so the
        brand row should not sit in 13px of air above and below: that gap was
