@@ -514,7 +514,9 @@
     .mm-activity-ico {
       width: 36px; height: 36px; border-radius: 10px; flex-shrink: 0;
       display: flex; align-items: center; justify-content: center;
-      background: var(--practice, #8b5cf6); color: #fff;
+      /* Neutral slate: practice-session log rows read distinct from the purple
+         "Now playing" (current repertoire) chips. */
+      background: #475569; color: #fff;
     }
     .mm-activity-ico svg { width: 17px; height: 17px; }
     .mm-act-ach-icon { width: 38px; height: 38px; }
@@ -770,7 +772,7 @@
     }
     const row = item.data;
     return `<div class="mm-activity-item">
-      <span class="mm-activity-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6l2.5 18h-11z"/><path d="M6.6 16h10.8"/><path d="M14 16l1-7"/></svg></span>
+      <span class="mm-activity-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg></span>
       <div class="mm-activity-body">
         <div class="mm-activity-title">Practice session</div>
         <div class="mm-activity-meta">${formatMinutes(row.duration_minutes || 0)} · ${relativeTime(row.session_date)}</div>
