@@ -594,6 +594,15 @@
       .mm-id { align-items: flex-start; gap: 5px; }
       .member-modal-meta { align-items: flex-start; }
       .member-modal-avatar, .member-modal-avatar-initials { width: 62px; height: 62px; font-size: 1.3rem; }
+      /* Founding ring + star tick are sized for the 82px desktop avatar; on the
+         62px mobile avatar they are too big and the tick collides with the ring.
+         Scale both down to the community card's proportions so the badge sits
+         cleanly on the smaller photo instead of squashing over its edge. */
+      .mm-side .member-modal-avatar.is-founder, .mm-side .member-modal-avatar-initials.is-founder {
+        box-shadow: 0 0 0 2.5px var(--mm-ink), 0 0 0 5px var(--accent), 0 6px 16px -6px rgba(0,0,0,.5);
+      }
+      .mm-founder-tick { width: 19px; height: 19px; box-shadow: 0 0 0 2.5px var(--mm-ink); }
+      .mm-founder-tick svg { width: 11px; height: 11px; }
       .mm-record { align-items: stretch; gap: 16px; }
       .mm-record .mm-streak-chip { align-self: flex-start; }
       .mm-statlist { flex-direction: row; gap: 8px; }
