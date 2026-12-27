@@ -378,11 +378,6 @@
   .req-s{ font-size:.76rem; color:var(--faint); margin-top:3px; }
   .reqs-empty{ font-size:.84rem; color:var(--faint); line-height:1.5; padding:12px 2px 0; }
   /* owner "all caught up" empty state (owner-only; calm, not a sad grey line) */
-  .oq-empty{ display:flex; flex-direction:column; align-items:center; text-align:center; gap:11px; padding:40px 20px 36px; border-top:1px solid var(--hair); }
-  .oq-empty-ic{ width:50px; height:50px; border-radius:50%; display:grid; place-items:center; background:color-mix(in srgb,var(--green) 11%,transparent); color:var(--green); box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--green) 26%,transparent); }
-  .oq-empty-ic svg{ width:24px; height:24px; }
-  .oq-empty-h{ font-family:var(--voice); font-size:1.18rem; font-weight:500; color:var(--head); }
-  .oq-empty-s{ font-size:.86rem; color:var(--muted); max-width:36ch; line-height:1.55; }
   .m-wallet,.m-how{ display:none; }
 
   /* owner queue */
@@ -1760,7 +1755,7 @@
   }
   </style>
   <!-- the front page: its own files, switched on by body.ask-home -->
-  <link rel="stylesheet" href="/ask-home.css?v=1" />
+  <link rel="stylesheet" href="/ask-home.css?v=2" />
 </head>
 <body class="hub-mode">
 <script>(function(){ var p=new URLSearchParams(location.search); if(["question","feedback","plan"].indexOf(p.get("flow")||"")<0 && !p.get("gallery")) document.body.classList.add("ask-home"); })();</script>
@@ -1771,7 +1766,7 @@
 <header id="app-header" style="display:none"></header>
 <script src="/shared-header.js?v=2026122409"></script>
 
-<script src="/ask-home.js?v=4"></script>
+<script src="/ask-home.js?v=5"></script>
 
 <main id="app-main" style="display:none">
   <div id="ask"><div class="ask-wrap"><div id="owner-bar"></div><div id="ask-view"></div></div></div>
@@ -2690,7 +2685,16 @@ async function _homeRequests(){
   if(_gfix) return _gfix.requests;
   const { data, error } = await db.from('credit_requests').select('*').order('created_at',{ascending:false});
   if(error) throw error;
-  return (data||[]).filter(function(r){ return String(r.email||'').toLowerCase()===myEmail.toLowerCase(); });
+  return ownerActive() ? (data||[]) : (data||[]).filter(function(r){ return String(r.email||'').toLowerCase()===myEmail.toLowerCase(); });
+}
+// Who each request is from, for Matt's side of the list. Only he may look these up.
+const _names = new Map();
+async function _homeNames(reqs){
+  const todo = Array.from(new Set((reqs||[]).filter(function(r){ return r.status!=='cancelled'; }).map(function(r){ return String(r.email||'').toLowerCase(); }))).filter(function(e){ return e && !_names.has(e); });
+  await Promise.all(todo.map(async function(e){
+    if(_gfix){ _names.set(e, e.split('@')[0]); return; }
+    try{ const { data } = await db.rpc('get_profile_row', { p_email:e }); const p = Array.isArray(data) ? data[0] : data; if(p && String(p.name||'').trim()) _names.set(e, p.name.trim()); }catch(_){}
+  }));
 }
 function _homeWhen(word, iso){
   const d = new Date(iso); if(isNaN(d)) return word;
@@ -2701,18 +2705,19 @@ function _homeWhen(word, iso){
   return _homeDate(d);
 }
 function _homeDate(d){ return d.getDate()+' '+d.toLocaleDateString('en-GB',{month:'long'})+(d.getFullYear()===new Date().getFullYear()?'':' '+d.getFullYear()); }
-// One line of the list: [kind, state, title, label, when, group, request, can it be cancelled, cost]
-function _homeRow(r, unread){
+// One line of the list: [kind, state, title, label, when, group, request, can it be cancelled, cost, who it is from]
+function _homeRow(r, unread, owner){
   const msgs = Array.isArray(r.messages) ? r.messages : [], lastMsg = msgs[msgs.length-1];
   const answered = r.status==='delivered', theirTurn = answered && lastMsg && lastMsg.from==='member';   // a follow-up waits for Matt again
   const b = r.body || {}, plan = r.kind==='plan';
   const title = plan ? 'Direction plan' : (String((r.kind==='feedback' ? (b.piece||b.note) : b.text)||'').trim().replace(/\s+/g,' ') || ({feedback:'Feedback on a recording',question:'Private question',lesson:'1:1 lesson with Matt'})[r.kind]);
   const mine = msgs.filter(function(m){ return m.from==='owner'; }).pop();
   const at = !answered ? r.created_at : theirTurn ? lastMsg.at : ((mine && mine.at) || r.delivered_at || r.created_at);
-  const state = (!answered || theirTurn) ? 'wait' : unread[r.id] ? 'new' : 'read', d = new Date(at);
+  const waiting = !answered || theirTurn;
+  const state = waiting ? (owner ? 'new' : 'wait') : unread[r.id] ? 'new' : 'read', d = new Date(at);   // bright means it needs whoever is looking: for Matt, that is the ones waiting on him
   const group = state!=='read' ? 'Now' : d.toLocaleDateString('en-GB',{month:'long'})+(d.getFullYear()===new Date().getFullYear()?'':' '+d.getFullYear());
-  const word = state==='wait' ? 'Sent' : plan ? 'Ready' : 'Answered';
-  const row = [r.kind, state, title, state==='wait' ? 'Pending' : state==='new' ? (plan?'Plan ready':'New reply') : word, state==='read' ? _homeDate(d) : _homeWhen(word, at), group, r, r.status==='open', r.cost!=null ? r.cost : ((CAT[r.kind]||{}).cost||0)];
+  const word = waiting ? (owner && theirTurn ? 'Replied' : 'Sent') : (plan && !owner) ? 'Ready' : 'Answered';
+  const row = [r.kind, state, title, waiting ? (!owner ? 'Pending' : theirTurn ? 'Follow-up' : 'Waiting') : state==='new' ? (plan?'Plan ready':'New reply') : word, state==='read' ? _homeDate(d) : _homeWhen(word, at), group, r, !owner && r.status==='open', r.cost!=null ? r.cost : ((CAT[r.kind]||{}).cost||0), owner ? (_names.get(String(r.email||'').toLowerCase()) || r.email || 'Someone') : ''];
   row.at = +d || 0; return row;
 }
 let _portrait = null;
@@ -2728,18 +2733,19 @@ async function renderHub(view){
   let credits, practice, reqs, unread, failed = false;
   const soft = function(p, v){ return p.catch(function(){ return v; }); };
   try{
-    [credits, practice, reqs, unread] = await Promise.all([ _homeCredits(), _homePractice(), owner ? [] : soft(_homeRequests(), null), owner ? {} : soft(_homeUnread(), {}) ]);
+    [credits, practice, reqs, unread] = await Promise.all([ _homeCredits(), _homePractice(), soft(_homeRequests(), null), owner ? {} : soft(_homeUnread(), {}) ]);
   }catch(e){
     if(turn!==_hubTurn) return;
     AskHome.unmount();
     view.innerHTML = '<div class="noload"><span>This page didn’t load.</span><button type="button" onclick="render()">Try again</button></div>';
     return;
   }
+  if(owner && reqs) await _homeNames(reqs);
   if(turn!==_hubTurn) return;                       // they have already moved on
   _balance = credits.balance;
   if(reqs===null){ failed = true; reqs = []; }
   const order = { 'new':0, wait:1, read:2 };
-  const rows = reqs.filter(function(r){ return r.status!=='cancelled'; }).map(function(r){ return _homeRow(r, unread); })
+  const rows = reqs.filter(function(r){ return r.status!=='cancelled'; }).map(function(r){ return _homeRow(r, unread, owner); })
     .sort(function(a,b){ return order[a[1]]-order[b[1]] || b.at-a.at; });
   let last = null; try{ const s = localStorage.getItem(_homeSeenKey()); if(s!==null && !_gfix) last = Number(s); }catch(_){}
   const nav = performance.getEntriesByType('navigation')[0];
@@ -2789,7 +2795,6 @@ async function renderHub(view){
     }
   });
   window._askBeen = true;
-  if(owner) renderOwnerQueue();
 }
 // Opening a reply is what makes it read, however they got to it.
 async function _markReplyRead(id){
@@ -2930,44 +2935,6 @@ function _applyAffordability(){
   document.querySelectorAll('[data-credit-balance]').forEach(function(el){ if(_balance!=null) el.textContent = fmt(_balance); });
 }
 
-function _ownerQueueRow(r){
-  var cls  = r.status==='delivered' ? 'done' : 'wait';
-  var word = r.status==='delivered' ? 'Answered' : 'Waiting';
-  var cost = (r.cost!=null ? r.cost : ((CAT[r.kind]||{}).cost||0));
-  var cr   = r.status==='delivered' ? '<b>'+fmt(cost)+'</b><span class="u">charged</span>'
-                                    : '<b>'+fmt(cost)+'</b><span class="u">held</span>';
-  var when = _dayLabel(String(r.created_at||'').slice(0,10));
-  var who  = escHtml(r.email||'someone');
-  var kind = escHtml(KIND_LABEL[r.kind]||r.kind);
-  var pre  = _reqPreviewRaw(r);
-  return '<a class="reg-row '+cls+'" onclick="go({flow:\''+r.kind+'\',req:\''+r.id+'\'})">'
-    + '<span class="reg-st"><span class="dot"></span>'+word+'</span>'
-    + '<span class="reg-body"><span class="reg-ttl">'+who+'</span><span class="reg-pre">'+kind+(pre?' — '+escHtml(pre):'')+'</span></span>'
-    + '<span class="reg-meta">'+(when?'<span class="reg-when">'+escHtml(when)+'</span>':'')
-    +   '<span class="reg-cr">'+cr+'</span>'
-    +   '<svg class="reg-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>'
-    + '</span></a>';
-}
-async function renderOwnerQueue(){
-  const el = document.getElementById('owner-queue'); if(!el) return;
-  let rows = [];
-  if(_gfix){ rows = _gfix.requests.filter(function(r){ return r.status!=='cancelled'; }); }
-  else { try{ const { data } = await db.from('credit_requests').select('*').neq('status','cancelled').order('created_at',{ascending:false}); rows = data||[]; }catch(_){ } }
-  const waiting = rows.filter(function(r){ return r.status==='open'||r.status==='in_progress'; });
-  const done    = rows.filter(function(r){ return r.status==='delivered'; });
-  const emptySub = done.length
-    ? 'Nothing waiting on you right now.'
-    : 'Questions, recordings and plan requests from members land here when they come in.';
-  const emptyBlock = '<div class="oq-empty"><span class="oq-empty-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span>'
-    + '<div class="oq-empty-h">You’re all caught up</div><div class="oq-empty-s">'+emptySub+'</div></div>';
-  el.innerHTML =
-      '<div class="shop-recent-h"><h2 class="shop-name" style="font-size:1.25rem">Requests</h2>'
-    +   (waiting.length ? '<span class="reg-n">'+waiting.length+' waiting on you</span>' : '')+'</div>'
-    + (waiting.length ? '<div class="shop-recent-list">'+waiting.map(_ownerQueueRow).join('')+'</div>'
-                      : emptyBlock)
-    + (done.length ? '<div class="shop-recent-h" style="margin-top:28px"><h2 class="shop-name" style="font-size:1.25rem">Answered</h2></div>'
-                   + '<div class="shop-recent-list">'+done.map(_ownerQueueRow).join('')+'</div>' : '');
-}
 /* cancel_credit_request has existed since the credits migration and had no
    caller, so the page promised a refund it could not perform. Either side may
    call it while the request is still open: the hold becomes a refund and the
@@ -2998,7 +2965,7 @@ async function deliver(id){ if(_gfix){ showToast('Gallery preview — nothing wa
   const { error } = await db.rpc('deliver_credit_request', { p_id:id, p_response:{ text:text } });
   if(error){ showToast('Could not deliver. '+(error.message||''), 4000); return; }
   showToast('Delivered. The member has been notified.');
-  renderOwnerQueue();
+  render();
 }
 
 // ── shared flow header ─────────────────────────────────────────────────────────
