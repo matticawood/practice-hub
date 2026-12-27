@@ -94,21 +94,27 @@ function mend(D,w,typing){ D.mended=D.mended||{}; var key=w+(typing?'~':''); if(
 function prep(d){ var D={words:new Map(),list:Object.keys(d),df:{}}; D.list.forEach(function(w){ D.words.set(w,d[w]); D.df[stem(w)]=1; }); return D; }
 /* the same word spelt the British and the American way */
 function both(w){ var o=[w], add=function(x){ if(x!==w&&o.indexOf(x)<0) o.push(x); }; add(w.replace(/^practis/,'practic')); add(w.replace(/^practic(e|es|ed|ing)$/,'practis$1')); if(w.length>5){ add(w.replace(/iz(e|ed|es|er|ing|ation)$/,'is$1')); add(w.replace(/is(e|ed|es|er|ing|ation)$/,'iz$1')); add(w.replace(/([^o])our(s|ed|ing|ful)?$/,'$1or$2')); } return o; }
-/* The search itself wants every word to match, so the filler comes out first. Then, only if that finds little: other words for the same thing, and one word fewer (of two words, only when both together find nothing).
+/* The search itself wants every word to match and returns whatever mentions them most. So the filler comes out first, and it is asked once for all the words together and once for each on its own (and for other words for the same thing).
+   What comes back is then put in order here: a rarer word counts for more, a word in the title most of all, and something that answers only part of the question drops down or out.
    ask(q) runs one search. tall is the set of posts whose video is upright. */
 async function hunt(q,whole,D,ask,tall){
   var raw=(q.toLowerCase().replace(/[’']/g,'').match(/[a-z]+/g)||[]), last=raw[raw.length-1], fixed=[], out=[], w=[];
   raw.forEach(function(x){ if(x.length<3||STOP.test(x)) return; var m=D?mend(D,x,!whole&&x===last):[x]; if(m[0]!==x) fixed.push(m.join(' ')); m.forEach(function(y){ if(!STOP.test(y)&&w.indexOf(y)<0) w.push(y); }); });
   out.fixed=fixed; out.q=w.join(' '); if(!w.length) return out;
-  var seen={}, st=w.map(stem);
-  function take(rows,weight){ var top=rows.reduce(function(a,r){ return Math.max(a,r.rank||0); },0)||1; rows.forEach(function(r){ var h=hitOf(r,tall); if(!h) return; var T=toks(r.title||'').map(stem), n=st.filter(function(s){ return T.some(function(t){ return t===s||s.length>3&&t.indexOf(s)===0; }); }).length; h.s=weight*((r.rank||0)/top+1.2*n/st.length); if(!seen[h.i]||seen[h.i].s<h.s) seen[h.i]=h; }); }
-  take(await ask(w.join(' ')),1);
-  if(Object.keys(seen).length<6){ var more=[], add=function(a,k){ var s=a.join(' '); if(a.length&&s!==out.q&&!more.some(function(m){ return m[0]===s; })) more.push([s,k]); };
-    w.forEach(function(x,i){ var swap=function(y,k){ var c=w.slice(); c[i]=y; add(c,k); }; both(x).forEach(function(y){ swap(y,1); }); (SYN[x]||'').split(' ').filter(Boolean).forEach(function(y){ swap(y,.8); }); });
-    if(whole&&(w.length>2||w.length>1&&!Object.keys(seen).length)) w.forEach(function(x,i){ add(w.filter(function(y,j){ return j!==i; }),.5); });
-    if(whole&&w.length===2&&!Object.keys(seen).length) w.forEach(function(x){ (SYN[x]||'').split(' ').filter(Boolean).slice(0,2).forEach(function(y){ add([y],.45); }); });
-    more=more.slice(0,8); (await Promise.all(more.map(function(m){ return ask(m[0]); }))).forEach(function(rows,i){ take(rows,more[i][1]); }); }
-  var L=Object.keys(seen).map(function(k){ return seen[k]; }).sort(function(a,b){ return b.s-a.s; }); L.filter(function(h){ return h.s>L[0].s*.12; }).forEach(function(h){ out.push(h); });
+  function rare(x){ return Math.log(1+149.5/(((D&&D.words.get(x))||0)+.5)); }
+  var G=w.slice(0,5).map(function(x){ var same=both(x), other=(SYN[x]||'').split(' ').filter(Boolean).slice(0,3); return {same:same,other:other,v:Math.max.apply(null,same.concat(other).map(rare)),st:same.map(stem),ot:other.map(stem)}; }), all=G.reduce(function(a,g){ return a+g.v; },0);
+  var jobs=[], add=function(s,on,k){ if(!jobs.some(function(j){ return j.s===s; })) jobs.push({s:s,on:on,k:k}); }, every=G.map(function(g,i){ return i; });
+  add(G.map(function(g){ return g.same[0]; }).join(' '),every,1);
+  if(G.length>1) G.forEach(function(g,i){ if(g.same[1]) add(G.map(function(h,j){ return j===i?h.same[1]:h.same[0]; }).join(' '),every,1); });
+  G.forEach(function(g,i){ g.same.forEach(function(s){ add(s,[i],1); }); g.other.forEach(function(s){ add(s,[i],.8); }); });
+  var got=await Promise.all(jobs.slice(0,10).map(function(j){ return ask(j.s); })), seen={};
+  got.forEach(function(rows,n){ var j=jobs[n], top=rows.reduce(function(a,r){ return Math.max(a,r.rank||0); },0)||1; rows.forEach(function(r){ var h=seen[r.corpus_id]; if(!h){ h=hitOf(r,tall); if(!h) return; seen[r.corpus_id]=h; h.b=G.map(function(){ return 0; }); h.best=0; }
+    var f=j.k*(.45+.55*Math.sqrt((r.rank||0)/top)); j.on.forEach(function(i){ h.b[i]=Math.max(h.b[i],f); }); var fit=f*j.on.length; if(fit>h.best){ h.best=fit; h.snip=String(r.snippet||''); h.at=r.start_seconds==null||r.start_seconds<20?0:+r.start_seconds; } }); });
+  var L=Object.keys(seen).map(function(k){ var h=seen[k], T=toks(h.d.t).map(stem), has=function(s){ return T.indexOf(s)>-1; }, s=0, cov=0;
+    G.forEach(function(g,i){ var t=g.st.some(has)?1:g.ot.some(has)?.8:0; if(t||h.b[i]) cov+=g.v; s+=g.v*(h.b[i]+2.4*t); });
+    h.cov=cov/all; h.s=s*h.cov*(h.d.away?.4:1)*(/pedal point/i.test(h.d.t)&&!/point/i.test(q)?.35:1); return h; }).sort(function(a,b){ return b.s-a.s; }), good=L.filter(function(h){ return h.cov>.66; });
+  if(good.length) L=good; else L=whole?L.filter(function(h){ return h.cov>.34&&h.cov>=L[0].cov*.8; }):[]; /* nothing answers most of it: show what answers part */
+  L.filter(function(h){ return h.s>L[0].s*.3; }).forEach(function(h){ out.push(h); });
   return out; }
 function hitOf(r,tall){ var d={id:r.corpus_id,t:(r.title||'').replace(/^Live Practice Clinic:?\s*/i,'')||r.title,n:+r.duration_s||0,yt:r.youtube_id||'',mux:r.mux_pid||''}, u=r.url||'', m;
   if(r.source_type==='mmt'){ m=u.match(/monday-music-tips\/([^\/?#]+)/); if(!m) return null; d.k='a'; d.slug=m[1]; d.from='Monday Music Tips'; d.href='/theory/sheets/view.html?mmt='+m[1]; }
