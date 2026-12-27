@@ -479,8 +479,6 @@ function hitOf(r,tall){ var d={id:r.corpus_id,t:(r.title||'').replace(/^Live Pra
     v.addEventListener('keydown',function(e){ if(e.key==='Escape'&&!X.asking()&&!drop()) shut(); }); inp.addEventListener('input',typed); inp.addEventListener('keydown',function(e){ if(e.key==='Enter'){ e.preventDefault(); finish(); if(matchMedia('(pointer:coarse)').matches) inp.blur(); } });
     /* the words he actually uses, so a misspelt one can be put right */
     function words(){ if(D||words.on) return; words.on=true; fetch('/ask-words.json?v=1').then(function(r){ return r.json(); }).then(function(d){ D=prep(d); },function(){ words.on=false; }); }
-    /* came back from somewhere the search sent them: put it back as it was */
-    if(X.back){ try{ var kept=JSON.parse(sessionStorage.getItem('ask_find')||'null'); sessionStorage.removeItem('ask_find'); if(kept&&kept.q){ open(); inp.value=kept.q; clearTimeout(done); clearTimeout(soon); var g0=where(kept.q); if(g0) guide(g0); else seek(kept.q,true).then(function(R){ if(!R) return; all=kept.all; if(hits.length) paint(kept.q); offer(kept.q); help.hidden=false; v.scrollTop=kept.y||0; }); } }catch(e){} } else { try{ sessionStorage.removeItem('ask_find'); }catch(e){} }
 
     /* ── the picture acts it out: a question types itself, he appears, and what he says comes up word by word ── */
     var MARK={wide:{"bar": [[0.12219, 0.17273], [0.53029, 0.15411], [0.53155, 0.35585], [0.12408, 0.37746]], "screen": [[0.60511, 0.22335], [0.97119, 0.24443], [0.96495, 0.80027], [0.60046, 0.76907]]},tall:{"bar": [[0.19663, 0.09876], [0.91624, 0.08808], [0.91726, 0.22078], [0.19961, 0.23281]], "screen": [[0.10529, 0.30663], [0.90058, 0.31493], [0.89207, 0.79162], [0.10448, 0.77798]]}};
@@ -506,6 +504,8 @@ function hitOf(r,tall){ var d={id:r.corpus_id,t:(r.title||'').replace(/^Live Pra
     function still(){ put(A[0].q); show(0); [].forEach.call(wordsOf(0),function(x){ x.classList.add('up'); }); }
     ends.push(function(){ live=false; run++; clearTimeout(timer); clearTimeout(tick); clearTimeout(done); clearTimeout(soon); clearTimeout(gone); look++; });
     if(calm.matches) still(); else watch(new IntersectionObserver(function(e){ if(e[0].isIntersecting) play(); else live=false; },{threshold:.35})).observe(card0);
+    /* came back from somewhere the search sent them: put it back as it was */
+    if(X.back){ try{ var kept=JSON.parse(sessionStorage.getItem('ask_find')||'null'); sessionStorage.removeItem('ask_find'); if(kept&&kept.q){ open(); inp.value=kept.q; clearTimeout(done); clearTimeout(soon); var g0=where(kept.q); if(g0) guide(g0); else seek(kept.q,true).then(function(R){ if(!R) return; all=kept.all; if(hits.length) paint(kept.q); offer(kept.q); help.hidden=false; v.scrollTop=kept.y||0; }); } }catch(e){} } else { try{ sessionStorage.removeItem('ask_find'); }catch(e){} }
   }
 
 
