@@ -964,7 +964,7 @@
         <select id="ff-theme" class="focus-form-input">
           <option value="hands">Hands &amp; fingering</option>
           <option value="sound">Sound &amp; musicality</option>
-          <option value="method">How to practise</option>
+          <option value="method">How to practice</option>
           <option value="read">Understanding the music</option>
         </select>
         <p id="ff-theme-note" style="font-size:.76rem;color:var(--text-muted);margin:4px 0 0">This is how members find it months later, so it matters more than the date.</p>
@@ -972,8 +972,8 @@
 
       <div class="focus-form-field">
         <label class="focus-form-label">Published date</label>
-        <input id="ff-date" class="focus-form-input" type="datetime-local" />
-        <p style="font-size:.76rem;color:var(--text-muted);margin:4px 0 0">Leave as-is for today, or backdate if needed.</p>
+        <input id="ff-date" class="focus-form-input" type="datetime-local" oninput="_fxUpdateSubmitLabel()" />
+        <p id="ff-date-note" style="font-size:.76rem;color:var(--text-muted);margin:4px 0 0">Leave as-is for today, backdate if needed, or set a future time to schedule it. Members are only notified when it goes live.</p>
       </div>
 
       <div class="form-actions">
@@ -1010,7 +1010,8 @@ let myAvatarUrl = null;
 /* Who you are on this page, the way everyone else on it is named: by key. */
 let myMemberKey = null;
 let isAdmin    = false;
-let _focuses   = [];      // loaded focus rows + metadata
+let _focuses   = [];      // loaded focus rows + metadata (admin: incl. scheduled/hidden)
+let _currentLiveId = null; // id of the focus that is currently "this week" (live, not hidden)
 let _currentDetailId = null;
 let _stepCount = 0;         // for unique step IDs in form
 
@@ -1103,23 +1104,32 @@ async function loadFocuses() {
   const list = document.getElementById("focus-list");
 
 
-  const { data: rows, error } = await db
-    .from("weekly_focus")
-    .select("*")
-    .order("published_at", { ascending: false });
+  /* Go-live + hide gating. A focus is "live" once its published_at has passed
+     and it is not hidden. Members only ever see live focuses, so they are
+     filtered out server-side; the admin loads everything (scheduled + hidden)
+     to manage it, with those states flagged in the list below. */
+  let _q = db.from("weekly_focus").select("*").order("published_at", { ascending: false });
+  if (!isAdmin) _q = _q.eq("hidden", false).lte("published_at", new Date().toISOString());
+  const { data: rows, error } = await _q;
 
   if (error || !rows) {
     list.innerHTML = '<div class="focus-empty">Could not load focuses.</div>';
     { const sk = document.getElementById("fx-loading"); if (sk) sk.remove(); }
     return;
   }
-  if (!rows.length) {
+
+  const _now = Date.now();
+  const _isLive = r => !r.hidden && new Date(r.published_at).getTime() <= _now;
+  _currentLiveId = (rows.find(_isLive) || {}).id || null;
+  const visibleRows = rows; // admin: all; member: already live-only from the query
+
+  if (!visibleRows.length) {
     list.innerHTML = `<div class="focus-empty">No weekly focuses yet${isAdmin ? " — publish the first one above!" : "."}</div>`;
     { const sk = document.getElementById("fx-loading"); if (sk) sk.remove(); }
     return;
   }
 
-  const ids = rows.map(r => r.id);
+  const ids = visibleRows.map(r => r.id);
   const [{ data: allLikes }, { data: cmtCounts }, { data: doneRows }] = await Promise.all([
     db.from("weekly_focus_likes").select("focus_id,emoji,member_key").in("focus_id", ids),
     db.from("weekly_focus_comments").select("focus_id").in("focus_id", ids),
@@ -1153,7 +1163,7 @@ async function loadFocuses() {
     }
   }
 
-  _focuses = rows.map((r, i) => {
+  _focuses = visibleRows.map((r, i) => {
     const rxData = Comments.getReactionState(r.id);
     let totalRx = 0, myEmoji = null;
     for (const [e, d] of Object.entries(rxData)) { totalRx += d.count; if (d.mine) myEmoji = e; }
@@ -1164,7 +1174,8 @@ async function loadFocuses() {
       iLiked:       !!myEmoji,
       myEmoji,
       likers:       likersMap[r.id]   || [],
-      isCurrentWeek: i === 0,
+      isCurrentWeek: r.id === _currentLiveId,
+      scheduled:     new Date(r.published_at).getTime() > _now, // future go-live (admin only)
       done:          _doneSet.has(r.id),
     };
   });
@@ -1185,7 +1196,7 @@ const FX_THEME = {
             ic: '<path d="M9 11V5a1.5 1.5 0 0 1 3 0v6"/><path d="M12 11V4a1.5 1.5 0 0 1 3 0v7"/><path d="M15 11V6a1.5 1.5 0 0 1 3 0v8a7 7 0 0 1-7 7h-1a6 6 0 0 1-5-2.7l-2-3a1.6 1.6 0 0 1 2.6-1.8L9 16"/>' },
   sound:  { name: "Sound & musicality",      c: "#8558d6",
             ic: '<path d="M3 12h2l2-6 3 14 3-11 2 5h6"/>' },
-  method: { name: "How to practise",         c: "#c0405f",
+  method: { name: "How to practice",         c: "#c0405f",
             ic: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1.2" fill="currentColor" stroke="none"/>' },
   read:   { name: "Understanding the music", c: "#2f8f78",
             ic: '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/><path d="M9 7h7M9 11h5"/>' },
@@ -1234,7 +1245,7 @@ function renderFocusList() {
   const list = document.getElementById("focus-list");
   if (!_focuses.length) return;
 
-  const current = _focuses[0];
+  const current = _focuses.find(f => f.id === _currentLiveId) || _focuses[0];
   const t = fxTheme(current);
   const firstDate = formatFocusDate(_focuses[_focuses.length - 1].published_at);
 
@@ -1287,7 +1298,7 @@ function renderFocusList() {
         <span class="fx-wk-title">${escHtml(f.headline)}</span>
         <span class="fx-wk-blurb">${escHtml((f.intro || "").replace(/\s+/g, " "))}</span>
       </span>
-      <span class="fx-wk-meta">${th.name}</span></a>`;
+      <span class="fx-wk-meta">${th.name}${f.scheduled ? ' &middot; Scheduled' : ''}${f.hidden ? ' &middot; Hidden' : ''}</span></a>`;
   });
 
   html += `<div id="fx-by-theme" style="display:${_fxView === "theme" ? "" : "none"}">${byTheme}</div>`
@@ -1305,7 +1316,7 @@ function renderFocusList() {
 function fxCardHTML(f) {
   const t = fxTheme(f);
   return `<a class="fx-c${f.done ? " done" : ""}" style="--c:${t.c}" onclick="showFocusDetail('${f.id}')">
-    <span class="fx-c-pl">${fxIcon(t)}${f.done ? '<span class="fx-c-dn">Done</span>' : ""}${f.isCurrentWeek ? '<span class="fx-c-now">This week</span>' : ""}</span>
+    <span class="fx-c-pl">${fxIcon(t)}${f.done ? '<span class="fx-c-dn">Done</span>' : ""}${f.isCurrentWeek ? '<span class="fx-c-now">This week</span>' : ""}${f.scheduled ? '<span class="fx-c-now" style="background:#2563eb">Scheduled</span>' : ""}${f.hidden ? '<span class="fx-c-now" style="background:#6b7280">Hidden</span>' : ""}</span>
     <span class="fx-c-b">
       <span class="fx-c-t">${escHtml(f.headline)}</span>
       <span class="fx-c-x">${escHtml((f.intro || "").replace(/\s+/g, " "))}</span>
@@ -1483,14 +1494,67 @@ function closeFocusDetail() {
 // ── Admin ⋮ menu (Edit / Delete) ─────────────────────────────────────────────
 function _adminMenuHTML(id) {
   if (!isAdmin) return "";
+  const f = _focuses.find(x => x.id === id) || {};
+  const hideLabel = f.hidden ? "Unhide" : "Hide";
+  const hideIcon = f.hidden
+    ? `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>`
+    : `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>`;
   return `<div class="post-menu-wrap" onclick="event.stopPropagation()">
     <button class="post-menu-btn" onclick="togglePostMenu('${id}',event)" aria-label="Options"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><circle cx="12" cy="5" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="12" cy="19" r="1.6"/></svg></button>
     <div class="post-menu" id="post-menu-${id}" style="display:none">
+      ${f.isCurrentWeek ? "" : `<button class="post-menu-item" onclick="recycleFocus('${id}')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>Re-run this week</button>`}
       <button class="post-menu-item" onclick="openEditForm('${id}')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4 9.5-9.5z"/></svg>Edit</button>
+      <button class="post-menu-item" onclick="toggleFocusHidden('${id}')">${hideIcon}${hideLabel}</button>
       <button class="post-menu-item post-menu-item-danger" onclick="deleteFocus('${id}')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>Delete</button>
     </div>
   </div>`;
 }
+window.toggleFocusHidden = async function (focusId) {
+  _closePostMenus();
+  const f = _focuses.find(x => x.id === focusId);
+  if (!f) return;
+  const next = !f.hidden;
+  const { error } = await db.from("weekly_focus").update({ hidden: next }).eq("id", focusId);
+  if (error) { alert("Could not update: " + error.message); return; }
+  await loadFocuses();
+};
+
+/* Re-run an old focus as this week's, in one step: publish a fresh copy dated
+   now (so it leads and carries no old comments/likes), hide the original so the
+   archive never shows a duplicate, and notify members exactly as a normal
+   publish does. No retyping, no manual hiding. */
+window.recycleFocus = async function (focusId) {
+  _closePostMenus();
+  const src = _focuses.find(x => x.id === focusId);
+  if (!src) return;
+  if (!confirm(`Re-run "${src.headline}" as this week's focus now?\n\nMembers will be notified, and the original (with its old comments) is hidden so the archive isn't duplicated.`)) return;
+
+  // 1. Fresh copy, dated now so it becomes "This Week"; notified_at set so the
+  //    go-live cron never double-notifies it.
+  const nowIso = new Date().toISOString();
+  const { data: focus, error } = await db.from("weekly_focus")
+    .insert({ headline: src.headline, intro: src.intro, steps: src.steps, closing: src.closing,
+              theme: src.theme, published_at: nowIso, hidden: false, notified_at: nowIso })
+    .select().single();
+  if (error) { alert("Could not re-run: " + error.message); return; }
+
+  // 2. Hide the original so there is no duplicate in the archive (comments kept).
+  const { error: hideErr } = await db.from("weekly_focus").update({ hidden: true }).eq("id", focusId);
+  if (hideErr) alert("Published, but could not hide the original: " + hideErr.message);
+
+  // 3. Notify every member, same shape as a normal publish.
+  const { data: members } = await db.from("allowed_emails").select("email");
+  if (members?.length) {
+    const notifications = members
+      .filter(m => m.email !== myEmail)
+      .map(m => ({ email: m.email, type: "weekly_focus", title: "New Weekly Practice Focus",
+                   body: (src.headline || "").slice(0, 120), link_url: `/focus.html?post=${focus.id}`, metadata: {} }));
+    if (notifications.length) await db.from("notifications").insert(notifications);
+  }
+
+  await loadFocuses();
+  showFocusDetail(focus.id);
+};
 function _closePostMenus() {
   document.querySelectorAll(".post-menu").forEach(m => m.style.display = "none");
 }
@@ -1712,6 +1776,17 @@ function closeFocusForm() {
   document.getElementById("new-focus-btn").style.display = "";
 }
 
+// Reflect schedule-vs-publish in the submit button so it's clear a future
+// date won't notify members now. Only applies to new focuses; edits keep "Save".
+function _fxUpdateSubmitLabel() {
+  if (_editFocusId) return;
+  const btn = document.getElementById("ff-submit");
+  if (!btn) return;
+  const dateVal = document.getElementById("ff-date").value;
+  const isFuture = dateVal && new Date(dateVal).getTime() > Date.now();
+  btn.textContent = isFuture ? "Schedule" : "Publish & Notify Members";
+}
+
 function addStep() {
   _stepCount++;
   const id  = `step-${_stepCount}`;
@@ -1797,8 +1872,10 @@ async function publishFocus() {
   } else {
     // ── Create new ────────────────────────────────────────────────────────────
     btn.textContent = "Publishing…";
+    const isFuture = new Date(published_at).getTime() > Date.now();
     const { data: focus, error } = await db.from("weekly_focus")
-      .insert({ headline, intro, steps, closing, published_at, theme })
+      .insert({ headline, intro, steps, closing, published_at, theme, hidden: false,
+                notified_at: isFuture ? null : new Date().toISOString() })
       .select().single();
 
     if (error) {
@@ -1807,7 +1884,16 @@ async function publishFocus() {
       return;
     }
 
-    // Notify all members
+    // Scheduled for the future: do NOT notify now. The go-live notifier sends
+    // the alert when published_at passes (notified_at stays null until then).
+    if (isFuture) {
+      closeFocusForm();
+      btn.disabled = false; btn.textContent = "Publish & Notify Members";
+      await loadFocuses();
+      return;
+    }
+
+    // Immediate publish — notify all members now
     btn.textContent = "Notifying members…";
     const { data: members } = await db.from("allowed_emails").select("email");
     if (members?.length) {
