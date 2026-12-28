@@ -270,9 +270,10 @@ if (!window.__showAsk && SH_SUBNAV.hub) {
       .sh-hdr-inner { padding-left: 28px; padding-right: 28px; }
       main { padding-left: 28px; padding-right: 28px; }
     }
-    /* Light-page sidebar: community is the one page on a cream ground, so the
-       blended (transparent) sidebar keeps its fill but the text flips to read on
-       light. The default set above stays correct for every dark page. */
+    /* Light-page sidebar: the sidebar has no fill of its own, so on a light page
+       its text has to flip to stay readable. _shTone() below puts sh-light on
+       the body whenever the ground behind the sidebar is light, and takes it off
+       when it is dark. The default set above is the dark one. */
     @media (min-width: 1025px), (orientation: landscape) and (min-width: 769px) {
       body.sh-light .sh-sb-brand h1 { color: #1a1410; }
       body.sh-light .sh-sb-item { color: #6f6153; }
@@ -1355,6 +1356,39 @@ window.SavedPosts = (function() {
 })();
 
 // ── Inject static HTML (after DOM is ready) ───────────────────────────────────
+// The desktop sidebar and top bar are transparent, so what they sit on is the
+// page's own ground. Several pages are light, and some switch between the two
+// without a reload (a weekly focus opens light from a dark index, Learn has a
+// light theme), so the page is measured rather than listed: light ground, dark
+// text. Watches the attributes those switches are made with.
+function _shTone() {
+  try {
+    const rgba = el => (getComputedStyle(el).backgroundColor.match(/[\d.]+/g) || []).map(Number);
+    let c = rgba(document.body);
+    if (c.length < 3 || c[3] === 0) c = rgba(document.documentElement);
+    if (c.length < 3 || c[3] === 0) return;
+    const light = (0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]) > 140;
+    if (document.body.classList.contains("sh-light") !== light) document.body.classList.toggle("sh-light", light);
+  } catch (e) {}
+}
+let _shToneOn = false;
+function _shWatchTone() {
+  _shTone();
+  if (_shToneOn) return;
+  _shToneOn = true;
+  let later = 0;
+  // Once now, and once more after any colour transition on the page has settled.
+  const check = () => { _shTone(); clearTimeout(later); later = setTimeout(_shTone, 450); };
+  try {
+    const mo = new MutationObserver(check);
+    const opts = { attributes: true, attributeFilter: ["class", "style", "data-theme"] };
+    mo.observe(document.documentElement, opts);
+    mo.observe(document.body, opts);
+  } catch (e) {}
+  window.addEventListener("load", check);
+  window.addEventListener("pageshow", check);
+}
+
 // Builds all the shared chrome (header, sub-nav, sidebar, bottom bar, notif +
 // presence panels). Idempotent: safe to call multiple times — only the first
 // call does the work. Runs from whichever fires first, DOMContentLoaded or
@@ -1509,6 +1543,7 @@ function _shBuildChrome() {
       "</button>" +
     "</div>";
   document.body.insertBefore(sidebar, document.body.firstChild);
+  _shWatchTone();
 
   // The sidebar account foot mirrors the header avatar (populated from cache and
   // the profile fetch). The foot is built after the first paint, so instead of
