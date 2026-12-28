@@ -72,14 +72,26 @@
     /* Monday Music Tips arrive as a body of HTML rather than the sections the
        Piano Practice Daily schema builds, so the prose is styled directly. */
     .ar-html{font-size:1.04rem;line-height:1.75;color:#3a2e24;margin-top:30px}
-    /* NO SIDEBAR HERE, SO NO ROOM RESERVED FOR ONE. shared-header.js is loaded
-       on this page for its @mention module alone, but its stylesheet comes with
-       it, and that reserves 244px on the body for the sidebar it would have
-       drawn. The reader never draws one, so the article was pushed a sidebar's
-       width to the right with an empty gutter beside it. The reserve is given
-       back; the variable goes to zero with it, so anything reading it measures
-       this page correctly. */
-    body { padding-left: 0 !important; --sh-sb-w: 0px !important; }
+    /* THE APP'S MENU, ON DESKTOP ONLY. The script at the top of the body adds it
+       when the screen is wide enough for the sidebar, and marks the body with
+       ar-menu. A phone, or this page embedded in another, never gets it, so
+       there the room shared-header.js reserves for a sidebar is given back. */
+    body:not(.ar-menu) { padding-left: 0 !important; --sh-sb-w: 0px !important; }
+    /* a desktop window dragged down to phone size */
+    @media (max-width: 999px), (orientation: portrait) and (max-width: 1024px) {
+      body.ar-menu { padding-left: 0 !important; --sh-sb-w: 0px !important; }
+      body.ar-menu #app-header, body.ar-menu #sh-sidebar, body.ar-menu #sh-mob-bottom-bar, body.ar-menu #sh-mob-subnav { display: none !important; }
+    }
+    @media (min-width: 1025px), (orientation: landscape) and (min-width: 1000px) {
+      body.ar-menu { padding: 0 0 28px 244px; --radius: 10px; }
+      /* style.css is not loaded here, so these are its values for the bar */
+      body.ar-menu #app-header { display: flex; align-items: center; align-self: stretch; margin-bottom: -18px;
+        font-family: -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
+      body.ar-menu #sh-sidebar { font-family: -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
+      body.ar-menu #app-header .header-user { display: flex; align-items: center; gap: 12px; margin-left: auto; }
+      body.ar-menu #app-header .btn-ghost { background: transparent; border: 1.5px solid var(--border); border-radius: var(--radius);
+        padding: 6px 12px; font-size: .8rem; font-weight: 700; cursor: pointer; }
+    }
 
     /* THE THREAD READS AS PART OF THE ARTICLE. The shared component draws
        itself as a white card with 20px of its own padding, which is right on a
@@ -282,9 +294,8 @@
   <script src="/shared-practice-autolog.js?v=3"></script>
   <script src="/shared-comments.js?v=20260910a"></script>
   <script src="/shared-member-modal.js?v=30"></script>
-  <!-- for window.Mentions only: the @-autocomplete every other composer has.
-       The header itself is never initialised here, so this page stays the
-       chrome-free reading surface it is. -->
+  <!-- the @-autocomplete every other composer has, and on desktop the app's
+       menu. A phone keeps the plain reading page, with only the way back. -->
   <script src="/shared-header.js?v=2026122411"></script>
   <!-- The reader credits its own estimated reading minutes, so a live session
        clock must not be counting the same time. live-session.js holds it while
@@ -295,6 +306,18 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 </head>
 <body>
+<script>
+  /* Desktop gets the app's menu; a phone (sideways included), or this page
+     inside another, does not. */
+  window._arMenu = window.parent === window &&
+    window.matchMedia("(min-width: 1025px), (orientation: landscape) and (min-width: 1000px)").matches;
+  if (window._arMenu) {
+    document.body.classList.add("ar-menu");
+    var _arHdr = document.createElement("header");
+    _arHdr.id = "app-header"; _arHdr.style.display = "none";
+    document.body.appendChild(_arHdr);
+  }
+</script>
 
 <div id="ar-loader"><div class="arl-inner"><div class="arl-brand" id="arl-brand">Piano Practice Daily</div><div class="arl-spinner"></div></div></div>
 <script>
@@ -1207,7 +1230,30 @@
     if (e.key === 'ArrowLeft')  goPage(-1);
   });
 
+  /* The menu, when this page has one (see the top of the body). */
+  async function startMenu() {
+    if (!window._arMenu || typeof initSharedHeader !== 'function') return;
+    try {
+      const { data } = await db.auth.getSession();
+      const email = data && data.session && data.session.user && data.session.user.email;
+      if (!email) return;
+      const { data: me } = await db.from('allowed_emails').select('name,avatar_url').eq('email', email).maybeSingle();
+      initSharedHeader({ db, myEmail: email, myName: (me && me.name) || email.split('@')[0],
+        isAdmin: email.toLowerCase() === OWNER, activePage: 'learn', avatarUrl: (me && me.avatar_url) || null });
+      /* Its links are matched by address and an article's is not in the menu, so
+         a Piano Practice Daily article would light the first one, Library. */
+      if (!new URLSearchParams(location.search).get('mmt')) {
+        document.querySelectorAll('#sh-sidebar .sh-sb-subitem').forEach(a => {
+          const on = a.getAttribute('href') === '/resources.html?section=ppd';
+          if (on || a.classList.contains('active')) a.classList.toggle('active', on);
+          if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+        });
+      }
+    } catch (e) {}
+  }
+
   loadSheet();
+  startMenu();
   setTimeout(hideLoader, 8000); // safety net: never leave the loader stuck
 </script>
 
