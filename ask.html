@@ -1756,6 +1756,7 @@
   </style>
   <!-- the front page: its own files, switched on by body.ask-home -->
   <link rel="stylesheet" href="/ask-home.css?v=2" />
+  <link rel="stylesheet" href="/ask-question.css?v=1" />
 </head>
 <body class="hub-mode">
 <script>(function(){ var p=new URLSearchParams(location.search); if(["question","feedback","plan"].indexOf(p.get("flow")||"")<0 && !p.get("gallery")) document.body.classList.add("ask-home"); })();</script>
@@ -1766,7 +1767,8 @@
 <header id="app-header" style="display:none"></header>
 <script src="/shared-header.js?v=2026122411"></script>
 
-<script src="/ask-home.js?v=5"></script>
+<script src="/ask-home.js?v=6"></script>
+<script src="/ask-question.js?v=1"></script>
 
 <main id="app-main" style="display:none">
   <div id="ask"><div class="ask-wrap"><div id="owner-bar"></div><div id="ask-view"></div></div></div>
@@ -2003,6 +2005,9 @@ async function render(){
   const flow = sp.get('flow') || '';
   const req  = sp.get('req') || '';
   const home = ['question','feedback','plan'].indexOf(flow) < 0;   // anything else is the front page
+  // Back and Forward inside a question that is already open: it moves between its own screens.
+  if(flow === 'question' && AskQuestion.back(req, history.state)) return;
+  if(flow !== 'question') AskQuestion.unmount();
   if(!home) await loadBalance();   // the front page reads its own
   renderOwnerBar();
   // The question flow is a full-bleed immersive conversation (chrome hidden); the
@@ -2034,6 +2039,16 @@ const _gSvgScore = function(w,h,title){
 };
 const _GSCORE_LS = { type:'image', name:'score-landscape.png', url:_gSvgScore(1000,707,'Landscape scan') };   // A4 landscape (1.414:1)
 const _GSCORE_1P = { type:'image', name:'score-one-page.png', url:_gSvgScore(620,877,'Single page') };        // A4 portrait (1:1.414)
+function _gPractice(){
+  const day = function(n){ return _dayKey(new Date(Date.now()-n*864e5)); }, it = function(type, label, mins, notes){ return { item_type:type, label:label, piece_label:type==='piece'?label:null, duration_minutes:mins, notes:notes||null }; };
+  return { sessions:[
+      { id:4, session_date:day(0), duration_minutes:45, notes:'Bar 14 finally sat still at 60. Tried it at 72 and it fell apart.', practice_items:[it('piece','Nocturne in E flat, Op. 9 No. 2',30),it('technique','E flat major scale',15)] },
+      { id:3, session_date:day(1), duration_minutes:20, source:'app_lesson', notes:'Course lesson: Reading rhythms', practice_items:[] },
+      { id:2, session_date:day(2), duration_minutes:35, notes:null, practice_items:[it('piece','Nocturne in E flat, Op. 9 No. 2',20,'Left hand alone, slowly.'),it('sightreading','Sight-reading',15)] },
+      { id:1, session_date:day(5), duration_minutes:60, notes:null, practice_items:[it('piece','Prelude in C',60)] } ],
+    goals:[{ piece_label:'Nocturne in E flat, Op. 9 No. 2', goal_type:'deadline', target_date:_dayKey(new Date(Date.now()+30*864e5)) }],
+    coll:[{ status:'learning', pieces:{ title:'Nocturne in E flat, Op. 9 No. 2' } },{ status:'completed', pieces:{ title:'Prelude in C' } }] };
+}
 function _gTime(d){ return new Date(Date.now() - d*864e5).toISOString(); }
 function _gFbReq(o){
   o=o||{}; const media=[{ type:'mux', playbackId:_GVID, name:'take-3.mov' }]; if(o.score) media.push(o.scoreObj||_GSCORE);
@@ -2121,8 +2136,8 @@ function _gLongCtx(){
 }
 const _GGROUPS = [
   { g:'The hub', items:[['hub-empty','Hub · no requests yet'],['hub-one','Hub · one waiting'],['hub-member','Hub · a few requests'],['hub-replied','Hub · reply ready'],['hub-refunded','Hub · includes a refund'],['hub-many','Hub · many (view more)'],['hub-owner','Hub (you, owner)']] },
-  { g:'Private question · member', items:[['q-compose','Composer (empty)'],['q-shortfall','Not enough credits'],['q-inbox','Your questions (list)'],['q-inbox-many','Your questions · many'],['q-waiting','Waiting for a reply'],['q-answered','Answered'],['q-followup','Answered + follow-up'],['q-answered-closed','Answered, window closed'],['q-refunded','Refunded']] },
-  { g:'Private question · you (owner)', items:[['q-owner-queue','Question queue'],['q-owner-open','Open question (reply)'],['q-owner-done','One you answered']] },
+  { g:'Private question · member', items:[['q-compose','Writing a question'],['q-shortfall','Not enough credits'],['q-waiting','Waiting for a reply'],['q-answered','Answered'],['q-back','Followed up'],['q-followup','Answered twice, closed'],['q-answered-closed','Closed after 48 hours'],['q-withdrawn','Withdrawn'],['q-declined','Declined'],['q-refunded','Refunded (older)']] },
+  { g:'Private question · you (owner)', items:[['q-owner-open','Open question (reply)'],['q-owner-done','One you answered'],['q-owner-back','They wrote back'],['q-owner-closed','Closed'],['q-owner-gone','Declined']] },
   { g:'Feedback · member', items:[['f-compose','Composer (empty)'],['f-shortfall','Not enough credits'],['f-inbox','Your recordings (list)'],['f-inbox-many','Your recordings · many'],['f-waiting-score','Waiting · with score'],['f-waiting-noscore','Waiting · no score'],['f-longhist','Waiting · long history'],['f-delivered-score','Delivered · with score'],['f-delivered-points','Delivered · points (clip+timestamp)'],['f-delivered-landscape','Delivered · landscape score'],['f-delivered-1page','Delivered · single-page score'],['f-delivered-noscore','Delivered · no score'],['f-followup','Delivered + follow-up'],['f-refunded','Refunded']] },
   { g:'Feedback · you (owner)', items:[['f-owner-queue','Feedback queue'],['f-owner-editor-score','Editor · with score'],['f-owner-editor-noscore','Editor · no score'],['f-owner-done','One you delivered']] },
   { g:'Direction plan · member', items:[['plan-request','Request form'],['plan-waiting','Waiting'],['plan-reader','Delivered plan (reader)']] },
@@ -2141,6 +2156,7 @@ function _gData(id){
   ] };
   const FUP=[{ from:'member', text:'Thank you! When you say hands-separate, how slow is half speed exactly?', at:_gTime(0.5) },{ from:'owner', text:'About 60 to the quaver. If it is clean there, nudge it up 5bpm at a time.', at:_gTime(0.2) }];
   const FUPQ=[{ from:'member', text:'Thanks, that really helps. One more thing — should I keep the metronome on through the whole middle section, or drop it once it settles?', at:_gTime(0.3) }];
+  const QASK=[{ from:'owner', text:QRESP.text, at:_gTime(1) }, FUP[0]];
   switch(id){
     case 'hub-empty':         return Object.assign({},MEM,{ balance:5000, flow:'hub', requests:[] });
     case 'hub-one':           return Object.assign({},MEM,{ balance:5000, flow:'hub', requests:[_gQReq({id:'q1',status:'open',ago:1})] });
@@ -2157,34 +2173,19 @@ function _gData(id){
     case 'hub-owner':         return Object.assign({},OWN,{ balance:0, flow:'hub', requests:[_gQReq({id:'q1',status:'open',ago:0}),_gFbReq({id:'f1',status:'open',score:true,ago:1}),_gQReq({id:'q2',status:'delivered',resp:QRESP,ago:6,delivered:4}),_gFbReq({id:'f2',status:'delivered',resp:FBRESP,score:true,ago:9,delivered:7})] });
     case 'q-compose':         return Object.assign({},MEM,{ balance:5000, requests:[], flow:'question', how:'compose' });
     case 'q-shortfall':       return Object.assign({},MEM,{ balance:150,  requests:[], flow:'question', how:'compose' });
-    case 'q-inbox':           return Object.assign({},MEM,{ balance:5000, flow:'question', how:'inbox', requests:[_gQReq({id:'q1',status:'open'}),_gQReq({id:'q2',status:'delivered',resp:QRESP,ago:8,delivered:5}),_gQReq({id:'q3',status:'cancelled',ago:12})] });
-    case 'q-inbox-many': {
-      const qtext=[
-        'In the quiet middle section, should I hold the una corda pedal the whole way through, or only for the softest bars? I worry it muddies the tone.',
-        'How slow is half speed, exactly?',
-        'My left hand drops out of time whenever the right hand takes the triplets in bar 14. Is there a way to practice the two hands against each other without losing the pulse?',
-        'Fingering for the left-hand leaps in the coda?',
-        'Is it normal for the pedal to feel late when the room is dry?',
-        'Should the grace notes come before the beat or on it here?',
-        'I keep rushing the ritardando. Any trick to feel the slowing down instead of counting it?',
-        'What metronome marking would you actually aim for in this one?',
-        'My thumb feels tense on the turn in bar 7. What should change?',
-        'Do you voice the melody with weight, or with speed into the key?',
-        'The repeat feels pointless when I play it the same way both times. How do you make the second time different?',
-        'Is this piece too much of a stretch for where I am right now?'
-      ];
-      const sts=['open','delivered','delivered','open','delivered','cancelled','delivered','open','delivered','delivered','cancelled','delivered'];
-      const many=qtext.map(function(t,i){ return _gQReq({ id:'q'+i, status:sts[i], resp:sts[i]==='delivered'?QRESP:null, text:t, ago:i*3, delivered:i*3-1 }); });
-      return Object.assign({},MEM,{ balance:5000, flow:'question', how:'inbox', requests:many });
-    }
     case 'q-waiting':         return Object.assign({},MEM,{ balance:5000, flow:'question', req:'q1', requests:[_gQReq({id:'q1',status:'open'})] });
     case 'q-answered':        return Object.assign({},MEM,{ balance:5000, flow:'question', req:'q2', requests:[_gQReq({id:'q2',status:'delivered',resp:QRESP,ago:4,delivered:0.3})] });
     case 'q-answered-closed': return Object.assign({},MEM,{ balance:5000, flow:'question', req:'q2', requests:[_gQReq({id:'q2',status:'delivered',resp:QRESP,ago:9,delivered:5})] });
-    case 'q-followup':        return Object.assign({},MEM,{ balance:5000, flow:'question', req:'q2', requests:[_gQReq({id:'q2',status:'delivered',resp:QRESP,ago:5,delivered:3,messages:FUP})] });
+    case 'q-followup':        return Object.assign({},MEM,{ balance:5000, flow:'question', req:'q2', requests:[_gQReq({id:'q2',status:'delivered',resp:QRESP,ago:5,delivered:3,messages:QASK.concat(FUP[1])})] });
     case 'q-refunded':        return Object.assign({},MEM,{ balance:5000, flow:'question', req:'q3', requests:[_gQReq({id:'q3',status:'cancelled',ago:6})] });
-    case 'q-owner-queue':     return Object.assign({},OWN,{ balance:0, flow:'question', how:'ownerq', requests:[_gQReq({id:'q1',status:'open'}),_gQReq({id:'q2',status:'delivered',resp:QRESP,ago:8,delivered:5})] });
     case 'q-owner-open':      return Object.assign({},OWN,{ balance:0, flow:'question', req:'q1', requests:[_gQReq({id:'q1',status:'open'})] });
     case 'q-owner-done':      return Object.assign({},OWN,{ balance:0, flow:'question', req:'q2', requests:[_gQReq({id:'q2',status:'delivered',resp:QRESP,ago:5,delivered:3})] });
+    case 'q-back':            return Object.assign({},MEM,{ balance:5000, flow:'question', req:'q2', requests:[_gQReq({id:'q2',status:'delivered',resp:QRESP,ago:2,delivered:1,messages:QASK})] });
+    case 'q-withdrawn':       return Object.assign({},MEM,{ balance:5000, flow:'question', req:'q3', requests:[_gQReq({id:'q3',status:'cancelled',ago:6,resp:{withdrawn:true}})] });
+    case 'q-declined':        return Object.assign({},MEM,{ balance:5000, flow:'question', req:'q3', requests:[_gQReq({id:'q3',status:'cancelled',ago:6,resp:{declined:true,text:'I’d need to hear you play this to give you a proper answer. Send me a recording instead and I’ll go through it with you.'}})] });
+    case 'q-owner-back':      return Object.assign({},OWN,{ balance:0, flow:'question', req:'q2', requests:[_gQReq({id:'q2',status:'delivered',resp:QRESP,ago:2,delivered:1,messages:QASK})] });
+    case 'q-owner-closed':    return Object.assign({},OWN,{ balance:0, flow:'question', req:'q2', requests:[_gQReq({id:'q2',status:'delivered',resp:QRESP,ago:9,delivered:8,messages:QASK.concat(FUP[1])})] });
+    case 'q-owner-gone':      return Object.assign({},OWN,{ balance:0, flow:'question', req:'q3', requests:[_gQReq({id:'q3',status:'cancelled',ago:6,resp:{declined:true,text:''}})] });
     case 'f-compose':         return Object.assign({},MEM,{ balance:5000, requests:[], flow:'feedback', how:'compose' });
     case 'f-shortfall':       return Object.assign({},MEM,{ balance:300,  requests:[], flow:'feedback', how:'compose' });
     case 'f-inbox':           return Object.assign({},MEM,{ balance:5000, flow:'feedback', how:'inbox', requests:[_gFbReq({id:'f1',status:'open',score:true}),_gFbReq({id:'f2',status:'delivered',resp:FBRESP,score:true,ago:8,delivered:5}),_gFbReq({id:'f3',status:'cancelled',ago:12})] });
@@ -2231,8 +2232,6 @@ async function _galleryPlay(view, id){
   try{
     if(d.flow==='hub') return renderHub(view);
     if(d.flow==='question'){
-      if(d.how==='inbox')  return renderQuestionInbox(view, d.requests.filter(function(r){ return r.kind==='question'; }));
-      if(d.how==='ownerq') return renderOwnerInbox(view, d.requests);
       if(d.how==='compose')return renderQuestion(view, '', false);
       return renderQuestion(view, d.req, false);
     } else if(d.flow==='plan'){
@@ -2690,12 +2689,14 @@ async function _homeRequests(){
 // Who each request is from, for Matt's side of the list. Only he may look these up.
 const _names = new Map();
 async function _homeNames(reqs){
-  const todo = Array.from(new Set((reqs||[]).filter(function(r){ return r.status!=='cancelled'; }).map(function(r){ return String(r.email||'').toLowerCase(); }))).filter(function(e){ return e && !_names.has(e); });
+  const todo = Array.from(new Set((reqs||[]).filter(function(r){ return _homeKeeps(r, true); }).map(function(r){ return String(r.email||'').toLowerCase(); }))).filter(function(e){ return e && !_names.has(e); });
   await Promise.all(todo.map(async function(e){
     if(_gfix){ _names.set(e, e.split('@')[0]); return; }
     try{ const { data } = await db.rpc('get_profile_row', { p_email:e }); const p = Array.isArray(data) ? data[0] : data; if(p && String(p.name||'').trim()) _names.set(e, p.name.trim()); }catch(_){}
   }));
 }
+// A question stays in the list however it ended. On Matt's side, only the ones he declined himself.
+function _homeKeeps(r, owner){ return r.status!=='cancelled' || (r.kind==='question' && (!owner || !!(r.response && r.response.declined))); }
 function _homeWhen(word, iso){
   const d = new Date(iso); if(isNaN(d)) return word;
   const now = new Date(), days = Math.round((new Date(now.getFullYear(),now.getMonth(),now.getDate()) - new Date(d.getFullYear(),d.getMonth(),d.getDate()))/864e5);
@@ -2717,6 +2718,11 @@ function _homeRow(r, unread, owner){
   const state = waiting ? (owner ? 'new' : 'wait') : unread[r.id] ? 'new' : 'read', d = new Date(at);   // bright means it needs whoever is looking: for Matt, that is the ones waiting on him
   const group = state!=='read' ? 'Now' : d.toLocaleDateString('en-GB',{month:'long'})+(d.getFullYear()===new Date().getFullYear()?'':' '+d.getFullYear());
   const word = waiting ? (owner && theirTurn ? 'Replied' : 'Sent') : (plan && !owner) ? 'Ready' : 'Answered';
+  if(r.status==='cancelled'){
+    const z = r.response || {}, t = z.at || r.created_at, c = new Date(t), hot = !owner && !!unread[r.id], w = z.declined ? 'Declined' : z.withdrawn ? 'Withdrawn' : 'Refunded';
+    const out = [r.kind, hot?'new':'read', title, w, hot?_homeWhen('Matt replied', t):_homeDate(c), hot?'Now':c.toLocaleDateString('en-GB',{month:'long'})+(c.getFullYear()===new Date().getFullYear()?'':' '+c.getFullYear()), r, false, r.cost||0, owner ? (_names.get(String(r.email||'').toLowerCase()) || r.email || 'Someone') : ''];
+    out.at = +c || 0; return out;
+  }
   const row = [r.kind, state, title, waiting ? (!owner ? 'Pending' : theirTurn ? 'Follow-up' : 'Waiting') : state==='new' ? (plan?'Plan ready':'New reply') : word, state==='read' ? _homeDate(d) : _homeWhen(word, at), group, r, !owner && r.status==='open', r.cost!=null ? r.cost : ((CAT[r.kind]||{}).cost||0), owner ? (_names.get(String(r.email||'').toLowerCase()) || r.email || 'Someone') : ''];
   row.at = +d || 0; return row;
 }
@@ -2745,7 +2751,7 @@ async function renderHub(view){
   _balance = credits.balance;
   if(reqs===null){ failed = true; reqs = []; }
   const order = { 'new':0, wait:1, read:2 };
-  const rows = reqs.filter(function(r){ return r.status!=='cancelled'; }).map(function(r){ return _homeRow(r, unread, owner); })
+  const rows = reqs.filter(function(r){ return _homeKeeps(r, owner); }).map(function(r){ return _homeRow(r, unread, owner); })
     .sort(function(a,b){ return order[a[1]]-order[b[1]] || b.at-a.at; });
   let last = null; try{ const s = localStorage.getItem(_homeSeenKey()); if(s!==null && !_gfix) last = Number(s); }catch(_){}
   const nav = performance.getEntriesByType('navigation')[0];
@@ -2771,16 +2777,15 @@ async function renderHub(view){
       if(data && data.already){ showToast('Matt has already answered this one.', 4000); render(); return false; }
       await loadBalance(); return _balance;
     },
+    gone: function(r){ return r.kind==='question' ? _homeRow(Object.assign({}, r, { status:'cancelled', response:{ withdrawn:true } }), {}, false) : null; },
     search: async function(q){ if(_searched.has(q)) return _searched.get(q); const { data, error } = await db.rpc('ask_search', { p_q:q, p_limit:30 }); if(error) throw error; _searched.set(q, data || []); return data || []; },
     portrait: _homePortrait,
     article: async function(slug){ const { data, error } = await db.from('mmt_articles').select('title,body_html').eq('slug', slug).eq('status','published').maybeSingle(); if(error || !data) throw (error || new Error('none')); return data; },
     ask: async function(text){
       if(_gfix){ showToast('Gallery preview: nothing was sent.'); return false; }
-      if(!await confirmSpend('question')) return false;
       const { data, error } = await spend('question', { text:text });
       if(error){ showToast(/insufficient/i.test(error.message||'') ? 'You don’t have enough credits for this.' : 'That didn’t send. Please try again.', 3800); return false; }
       const id = data && (Array.isArray(data) ? (data[0]&&data[0].request_id) : data.request_id);
-      showToast('Sent to Matt. You’ll get a notification when he replies.');
       go(id ? { flow:'question', req:id } : {}); return true;
     },
     post: async function(text){
@@ -3034,15 +3039,10 @@ function renderShortfall(view, key){
 }
 
 // ── Question flow ──────────────────────────────────────────────────────────────
-// A full-bleed immersive conversation (body.ask-flow hides the app chrome). The
-// composer reuses the shared image/file uploader; "What Matt sees" is a real
-// snapshot of the member's own practice, shown in the right rail on desktop and
-// a slide-up sheet on mobile.
+// They ask, Matt answers, they can write back once within 48 hours, Matt answers a
+// final time and it closes. Every request, open or not, is listed on the front page.
 const AQ_NOTE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>';
 const AQ_EYE  = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 5c-7 0-10 7-10 7s3 7 10 7 10-7 10-7-3-7-10-7z"/></svg>';
-// The inbox: a member's own conversations, so starting another question never
-// means leaving Ask. Click a row to open it; "Ask a new question" opens a fresh
-// composer. Mirrors the chat page's conversation list.
 // Shared member inbox, grouped by what each item IS: the live ones (awaiting a
 // reply) first, then the resolved history, then refunded. De-boxed: plain
 // hairline rows, no cards, no badge chips (the group heading states the status).
@@ -3086,134 +3086,86 @@ function _inboxGrouped(view, qs, cfg){
     +   out
     + '</div></div></div>';
 }
-function renderQuestionInbox(view, qs){
-  try{ if(window.Comments) Comments.clearState('askq'); }catch(_){}
-  _inboxGrouped(view, qs, {
-    flow:'question', flowClass:'', eyb:'Ask Matt', title:'Your questions', newLabel:'Ask a new question',
-    awaitTitle:'Awaiting reply', doneTitle:'Answered',
-    textOf:function(r){ return String((r.body&&r.body.text)||'').trim() || 'Photo or file'; }
-  });
+// Drawn by /ask-question.js. That file never touches the database: what it shows, and
+// everything it can do, is handed to it here. Each action answers { err:'what to tell
+// them' } or not; `stale` means the request has changed underneath them, so look again.
+async function _questionPractice(email){
+  if(_gfix) return _gPractice();
+  const got = function(p){ return p.then(function(r){ if(r.error) throw r.error; return r.data || []; }); };
+  try{
+    const [sessions, goals, coll] = await Promise.all([
+      got(db.rpc('get_my_sessions', { p_email:email })), got(db.rpc('get_piece_goals', { p_email:email })),
+      got(db.from('user_collections').select('piece_id, user_piece_id, status, pieces(title), user_pieces(title)').eq('email', email)) ]);
+    // Pieces a member added themselves have no title Matt can read; their own log has it.
+    const named = {};
+    (sessions||[]).forEach(function(s){ (s.practice_items||[]).forEach(function(i){ if(i.user_piece_id && !named[i.user_piece_id]) named[i.user_piece_id] = i.piece_label || i.label; }); });
+    coll.forEach(function(c){ if(c.user_piece_id && !c.pieces && !c.user_pieces && named[c.user_piece_id]) c.title = named[c.user_piece_id]; });
+    return { sessions:sessions, goals:goals, coll:coll };
+  }catch(e){ return { fail:true }; }
 }
-// The owner's landing for the question flow: every member's question, grouped
-// into what still needs answering and what's done. Click one to open its thread.
-function renderOwnerInbox(view, qs){
-  qs = qs || [];
-  const byTime = function(a,b){ return String(b.created_at||'').localeCompare(String(a.created_at||'')); };
-  const toAnswer = qs.filter(function(r){ return r.status==='open'||r.status==='in_progress'; }).sort(byTime);
-  const answered = qs.filter(function(r){ return r.status==='delivered'; }).sort(byTime);
-  const refunded = qs.filter(function(r){ return r.status==='cancelled'; }).sort(byTime);
-  const dateOf = function(r){ return escHtml(_dayLabel(String(r.created_at||'').slice(0,10))); };
-  const row = function(r, full, hl){
-    const txt = String((r.body&&r.body.text)||'').trim() || 'Photo or file';
-    const who = escHtml((r.email||'').split('@')[0] || r.email || '');
-    return '<button class="aqg-row'+(full?'':' compact')+(hl?(' '+hl):'')+'" onclick="go({flow:\'question\',req:\''+r.id+'\'})">'
-      + '<span class="aqg-q">'+escHtml(txt)+'</span>'
-      + '<span class="aqg-right"><span class="aqg-meta2"><span class="aqg-who">'+who+'</span><span class="aqg-when">'+dateOf(r)+'</span></span>'+AQG_CHEV+'</span>'
-      + '</button>';
-  };
-  const grp = function(cls, title, n, rowsHtml){
-    return '<div class="aqg-grp '+cls+'"><div class="aqg-h"><span class="aqg-t">'+escHtml(title)+'</span><span class="aqg-n">'+n+'</span></div><div class="aqg-list">'+rowsHtml+'</div></div>';
-  };
-  let out='';
-  // To answer: all shown in full. Answered: the newest in full (most worth a glance),
-  // the rest condensed. Refunded: condensed. Mirrors the member "Your questions" list.
-  if(toAnswer.length) out += grp('await','To answer',toAnswer.length, toAnswer.map(function(r){ return row(r,true,'hl-gold'); }).join(''));
-  if(answered.length) out += grp('done','Answered',answered.length, answered.map(function(r,i){ return row(r, i===0, i===0?'hl-green':''); }).join(''));
-  if(refunded.length) out += grp('refunded','Refunded',refunded.length, refunded.map(function(r){ return row(r,false); }).join(''));
-  if(!qs.length) out = '<div class="aq-ib-empty"><div class="aq-ib-empty-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></div><div class="aq-ib-empty-t">No questions yet</div><div class="aq-ib-empty-s">When a member asks you a question, it will show up here.</div></div>';
-  view.innerHTML = '<div class="aq-flow">'
-    + '<button class="aq-x" aria-label="Close" onclick="go({})">'+AQ_X+'</button>'
-    + '<div class="aq-inbox"><div class="aq-inbox-in">'
-    +   '<div class="aq-eyb">Ask Matt</div>'
-    +   '<div class="aq-inbox-head"><h2 class="aq-inbox-title">Questions</h2></div>'
-    +   out
-    + '</div></div></div>';
+async function _questionWho(email){
+  const own = !email || String(email).toLowerCase()===myEmail.toLowerCase(), out = { name:own ? myName : String(email).split('@')[0], pic:own ? myAvatar : null };
+  await Promise.all([ ensureMattIdentity(), own || _gfix ? null : (async function(){
+    try{ const { data } = await db.rpc('get_profile_row', { p_email:email }); const p = Array.isArray(data) ? data[0] : data; if(p){ out.name = String(p.name||'').trim() || out.name; out.pic = p.avatar_url || null; } }catch(_){}
+  })() ]);
+  out.matt = mattAvatar; return out;
 }
 async function renderQuestion(view, reqId, editing){
-  if(reqId && editing){ return renderQuestionEdit(view, reqId); }
-  if(reqId){ return renderAqThread(view, reqId); }
-  // The owner's landing is the full question list (answered + to answer), not a
-  // composer; the member's landing is their own inbox / composer.
-  if(ownerActive()){
-    let qs=[]; try{ const { data } = await db.from('credit_requests').select('*').eq('kind','question').order('created_at',{ascending:false}); qs=data||[]; }catch(_){}
-    return renderOwnerInbox(view, qs);
-  }
-  // No request id: this is the landing (the inbox, or the composer). Everyone,
-  // owner included, can open it, so the store card is always clickable.
-  const newq = new URLSearchParams(location.search).get('new')==='1';
-  // Default landing is the inbox: a list of the member's own conversations with a
-  // "new question" button, so they never have to leave Ask to start another. A
-  // first-timer with nothing yet drops straight into the composer. "new=1" always
-  // opens the composer.
-  if(!newq){
-    let qs=[]; try{ const all=await myRequests(); qs=(all||[]).filter(function(r){ return r.kind==='question'; }); }catch(_){}
-    if(qs.length) return renderQuestionInbox(view, qs);
-  }
-  // Composing a new question needs the credits; the shortfall screen is ordinary
-  // page chrome, not the immersive conversation, so drop the full-bleed lock.
-  if(!canAfford(CAT.question.cost)){ return renderShortfall(view, 'question'); }
-  const cost = CAT.question.cost;
-  try{ if(window.Comments) Comments.clearState('askq'); }catch(_){}
-  view.innerHTML =
-    '<div class="aq-flow">'
-    // Back to the inbox, but only when they came from it ("new=1"); a first-timer
-    // reached the composer with an empty inbox behind them, so back would loop.
-    + (newq ? '<button class="aq-back" aria-label="Back to your questions" onclick="go({flow:\'question\'})"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></button>' : '')
-    + '<button class="aq-x" aria-label="Close" onclick="go({})"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>'
-    + '<div class="aq-lay">'
-    +   '<section class="aq-conv"><div class="aq-scroll">'
-    +     '<div class="aq-eyb">Ask Matt</div>'
-    +     '<div class="aq-meta"><span class="aq-meta-i"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="10" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>Private to you and Matt</span>'
-    +       '<span class="aq-meta-sep"></span>'
-    +       '<span><span class="aq-gold">'+fmt(cost)+' credits held</span>, refunded if he can\'t take it</span></div>'
-    +     '<div class="aq-intro"><span class="aq-av'+(mattAvatar?' has-img':'')+'" id="aq-matt-av">'+(mattAvatar?'<img src="'+escHtml(mattAvatar)+'" alt="Matt">':'M')+'</span><div>'
-    +       '<div class="aq-who">Matt <span>usually replies within a couple of days</span></div>'
-    +       '<div class="aq-bubble">Hi '+escHtml((myName||'').trim().split(/\s+/)[0]||'there')+'. Ask me anything about your playing: a section you\'re struggling with, how to practice something, what to work on next. Be as specific as you can, and I\'ll do my best to give you as helpful a response as I can.</div>'
-    +     '</div></div>'
-    +   '</div>'
-    +   '<div class="aq-dock">'
-    +     '<button class="aq-trigger" onclick="aqOpenSheet()"><span class="eye">'+AQ_EYE+'</span><span><span class="aq-trigger-t">What Matt sees</span> <span class="aq-trigger-s">your full record</span></span><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 15l-6-6-6 6"/></svg></button>'
-    +     '<div class="aq-composer">'
-    +       '<div id="inline-media-preview-askq"></div>'
-    +       '<div class="aq-ctoolbar">'
-    +         '<button class="aq-tbtn" title="Add an image" aria-label="Add an image" onclick="document.getElementById(\'aq-fi-img\').click()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg></button>'
-    +         '<button class="aq-tbtn" title="Attach sheet music" aria-label="Attach sheet music" onclick="document.getElementById(\'aq-fi-file\').click()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg></button>'
-    +         '<input type="file" id="aq-fi-img" accept="image/*" multiple style="display:none" onchange="tcHandleImage(this,\'askq\')">'
-    +         '<input type="file" id="aq-fi-file" accept=".pdf,.doc,.docx,.txt,.xml,.musicxml,.mxl,.mid,.midi" style="display:none" onchange="tcHandleFile(this,\'askq\')">'
-    +       '</div>'
-    +       '<div class="aq-input-row"><textarea class="aq-ctext" id="aq-text" oninput="_taGrow(this)" placeholder="What would you like to ask Matt?"></textarea>'
-    +         '<button class="aq-csend" id="aq-send" aria-label="Send" onclick="submitQuestion()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13M22 2l-7 20-4-9-9-4z"/></svg></button></div>'
-    +     '</div>'
-    +   '</div></section>'
-    +   '<aside class="aq-ctx-col"><div class="aq-hist" id="aq-hist-host"></div><div class="aq-ctx" id="aq-ctx-host">'+aqContextLoading()+'</div></aside>'
-    + '</div>'
-    + '<div class="aq-sheet-ov" id="aq-sheet" onclick="if(event.target===this)aqCloseSheet()"><div class="aq-sheet"><div class="aq-grab"></div><div class="aq-sheet-body"><div id="aq-sheet-ctx">'+aqContextLoading()+'</div></div></div></div>'
-    + '</div>';
-  fillAqContext();
-  fillAqHistory();
-  ensureMattIdentity().then(function(){ const av=document.getElementById('aq-matt-av'); if(av && mattAvatar){ av.className='aq-av has-img'; av.innerHTML='<img src="'+escHtml(mattAvatar)+'" alt="Matt">'; } });
+  // Matt has nothing to compose, and everyone's questions are listed on the front page.
+  if(!reqId && ownerActive()){ const as = new URLSearchParams(location.search).get('as'); history.replaceState({}, '', location.pathname+(as?'?as='+encodeURIComponent(as):'')); return render(); }
+  view.innerHTML = '';
+  const preview = function(){ showToast('Gallery preview: nothing was sent or changed.'); return false; };
+  AskQuestion.mount({
+    id: reqId, edit: editing, me: myEmail, cost: CAT.question.cost,
+    // His side for any question that isn't his own, even while previewing as a member.
+    owner: function(r){ return ownerActive() || (isOwner() && String(r.email||'').toLowerCase()!==myEmail.toLowerCase()); },
+    balance: function(){ return _balance; }, toast: showToast, quiet: function(){ document.getElementById('toast').classList.remove('visible'); }, row: getRequest, who: _questionWho, practice: _questionPractice,
+    home: function(){ go({}); }, fresh: function(){ go({ flow:'question', 'new':'1' }); },
+    other: function(r){ history.replaceState({}, '', location.pathname+'?flow='+encodeURIComponent(r.kind)+'&req='+encodeURIComponent(r.id)); render(); },
+    after: function(){ if(!new URLSearchParams(location.search).get('flow')) render(); },
+    ready: async function(){ return _gfix ? preview() : requireAuth(); },
+    ask: async function(text, media){
+      const body = { text:text }; if(media.length) body.media = media;
+      const { data, error } = await spend('question', body);
+      if(error){ if(/insufficient/i.test(error.message||'')){ await loadBalance(); return { err:'You don’t have enough credits for this.', poor:canAfford(CAT.question.cost)===false }; } return { err:'That didn’t send. Please try again.' }; }
+      const id = data && (Array.isArray(data) ? (data[0]&&data[0].request_id) : data.request_id);
+      if(!id) go({}); return { id:id || '' };
+    },
+    save: async function(id, text, media){
+      const { error } = await db.rpc('credit_request_edit', { p_id:id, p_text:text, p_media:media });
+      if(!error) return {}; const done = /already been answered/i.test(error.message||'');
+      return { err: done ? 'Matt has replied, so this can no longer be edited.' : 'That didn’t save. Please try again.', stale:done };
+    },
+    reply: async function(id, text, media, owner){
+      const { error } = await db.rpc('credit_thread_send', { p_id:id, p_text:text, p_media:media, p_as_owner:owner });
+      if(!error){ loadBalance(); return {}; }
+      const m = error.message||'', shut = /conversation has closed/i.test(m), gone = /request is closed/i.test(m), early = /wait for a reply/i.test(m);
+      return { err: shut ? 'This chat has closed.' : gone ? 'This question has been withdrawn.' : early ? 'Matt needs to reply before you can write again.' : 'That didn’t send. Please try again.', stale: shut||gone||early };
+    },
+    withdraw: async function(id){
+      if(_gfix){ preview(); return { err:'Gallery preview: nothing was sent or changed.' }; }
+      if(!await requireAuth()) return { err:'Please sign in again.' };
+      const { data, error } = await db.rpc('cancel_credit_request', { p_id:id });
+      if(error) return { err:'That didn’t withdraw. Please try again.' };
+      if(data && data.already) return { err:'This one has already been answered or withdrawn.', stale:true };
+      await loadBalance(); return {};
+    },
+    decline: async function(id, why){
+      if(_gfix) return { err:'Gallery preview: nothing was sent or changed.' };
+      if(!await requireAuth()) return { err:'Please sign in again.' };
+      let { data, error } = await db.rpc('decline_credit_request', { p_id:id, p_reason:why });
+      if(error && (error.code==='PGRST202' || /could not find the function/i.test(error.message||''))){
+        // Before the database knows how to pass on a reason, never lose one quietly.
+        if(why) return { err:'Members can’t be sent a reason yet, so nothing has been declined. Clear the reason to decline without one.' };
+        ({ data, error } = await db.rpc('cancel_credit_request', { p_id:id }));
+      }
+      if(error) return { err:'That didn’t go through. Please try again.' };
+      if(data && data.already) return { err:'This one has already been answered or withdrawn.', stale:true };
+      return {};
+    }
+  });
 }
 const AQ_CLOCK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 8v4l3 2"/></svg>';
-function aqHistoryHtml(reqs){
-  let h = '<div class="aq-hist-h">'+AQ_CLOCK+'Your questions</div>';
-  if(!reqs.length){ return h + '<div class="aq-empty">You haven\'t asked anything yet. Your conversations with Matt will show here.</div>'; }
-  reqs.slice(0,6).forEach(function(r){
-    const txt = String((r.body&&r.body.text)||'').trim() || 'Your question';
-    const st = r.status;
-    const badge = (st==='delivered'||st==='answered') ? '<span class="aq-hr-badge replied">Replied</span>'
-                : (st==='cancelled'||st==='refunded') ? '<span class="aq-hr-badge">Refunded</span>'
-                : '<span class="aq-hr-badge">Awaiting reply</span>';
-    h += '<button class="aq-hist-row" onclick="go({flow:\'question\',req:\''+r.id+'\'})"><div class="aq-hr-t">'+escHtml(txt)+'</div>'
-       + '<div class="aq-hr-m">'+badge+'<span>'+escHtml(_dayLabel(String(r.created_at||'').slice(0,10)))+'</span></div></button>';
-  });
-  return h;
-}
-async function fillAqHistory(){
-  let all = []; try{ all = await myRequests(); }catch(_){ }
-  const qs = (all||[]).filter(function(r){ return r.kind==='question'; });
-  const html = aqHistoryHtml(qs);
-  ['aq-hist-host','aq-sheet-hist'].forEach(function(id){ const el=document.getElementById(id); if(el){ el.innerHTML=html; } });
-}
 function fbHistoryHtml(reqs){
   let h = '<div class="aq-hist-h">'+AQ_CLOCK+'Your recordings</div>';
   if(!reqs.length){ return h + '<div class="aq-empty">You haven\'t sent a recording yet. The ones you do will show here.</div>'; }
@@ -3234,84 +3186,7 @@ async function fillFbHistory(){
   const html = fbHistoryHtml(qs);
   ['aq-hist-host','aq-sheet-hist'].forEach(function(id){ const el=document.getElementById(id); if(el){ el.innerHTML=html; } });
 }
-async function submitQuestion(){ if(_gfix){ showToast('Gallery preview — nothing was sent.'); return; }
-  const ta = document.getElementById('aq-text'); const text = ((ta&&ta.value)||'').trim();
-  // A question needs words or an attachment (a photo of the passage is a valid
-  // question on its own); the toolbar invites attaching, so don't demand text.
-  const hasMedia = !!(document.getElementById('inline-media-preview-askq')||{}).childElementCount;
-  if(!text && !hasMedia){ showToast('Write your question, or attach a photo or file.', 3200); if(ta) ta.focus(); return; }
-  if(!await confirmSpend('question')) return;
-  const btn = document.getElementById('aq-send'); if(btn){ btn.disabled=true; }
-  let media = [];
-  try{ if(window.Comments) media = await Comments.uploadMedia('askq'); }
-  catch(e){ showToast(e && e.message ? e.message : 'An attachment is still uploading.', 3800); if(btn) btn.disabled=false; return; }
-  const body = { text:text }; if(media && media.length) body.media = media;
-  const { data, error } = await spend('question', body);
-  if(error){ showToast(/insufficient/i.test(error.message||'')?'You do not have enough credits.':'Could not send. Please try again.', 3800); if(btn) btn.disabled=false; return; }
-  try{ if(window.Comments) Comments.clearState('askq'); }catch(_){}
-  const id = data && (Array.isArray(data)?(data[0]&&data[0].request_id):data.request_id);
-  showToast('Sent to Matt. You\'ll get a notification when he replies.');
-  if(id) go({ flow:'question', req:id }); else go({});
-}
-// Editing the question before it is answered. A member can forget a detail or an
-// attachment and cannot send a second message while awaiting the first reply, so
-// they may edit the original until Matt replies (enforced server-side too).
-let _aqEditExisting = [];
 let _aqSendAsOwner = false;
-async function renderQuestionEdit(view, reqId){
-  const r = await getRequest(reqId);
-  if(!r || r.kind!=='question'){ return renderAqThread(view, reqId); }
-  const own = String(r.email||'').toLowerCase() === String(myEmail||'').toLowerCase();
-  if(r.status!=='open' || !(own || ownerActive())){ return renderAqThread(view, reqId); }  // only while unanswered, by the asker/owner
-  const text = String((r.body&&r.body.text)||'');
-  _aqEditExisting = (r.body && Array.isArray(r.body.media)) ? r.body.media : [];
-  try{ if(window.Comments) Comments.clearState('askq'); }catch(_){}
-  const existingHtml = (_aqEditExisting.length && window.Comments && Comments.renderMedia) ? Comments.renderMedia(_aqEditExisting) : '';
-  view.innerHTML =
-    '<div class="aq-flow">'
-    + '<button class="aq-x" aria-label="Close" onclick="go({flow:\'question\',req:\''+reqId+'\'})"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>'
-    + '<div class="aq-lay">'
-    +   '<section class="aq-conv"><div class="aq-scroll">'
-    +     '<div class="aq-eyb">Ask Matt</div>'
-    +     '<div class="aq-meta"><span class="aq-meta-i"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="10" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>Private to you and Matt</span><span class="aq-meta-sep"></span><span>Editing your question. You can change it until Matt replies.</span></div>'
-    +   '</div>'
-    +   '<div class="aq-dock">'
-    +     '<button class="aq-trigger" onclick="aqOpenSheet()"><span class="eye">'+AQ_EYE+'</span><span><span class="aq-trigger-t">What Matt sees</span> <span class="aq-trigger-s">your full record</span></span><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 15l-6-6-6 6"/></svg></button>'
-    +     '<div class="aq-composer">'
-    +       (existingHtml ? '<div class="aq-existing-media">'+existingHtml+'</div>' : '')
-    +       '<div id="inline-media-preview-askq"></div>'
-    +       '<div class="aq-ctoolbar">'
-    +         '<button class="aq-tbtn" title="Add an image" aria-label="Add an image" onclick="document.getElementById(\'aq-fi-img\').click()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg></button>'
-    +         '<button class="aq-tbtn" title="Attach sheet music" aria-label="Attach sheet music" onclick="document.getElementById(\'aq-fi-file\').click()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg></button>'
-    +         '<input type="file" id="aq-fi-img" accept="image/*" multiple style="display:none" onchange="tcHandleImage(this,\'askq\')">'
-    +         '<input type="file" id="aq-fi-file" accept=".pdf,.doc,.docx,.txt,.xml,.musicxml,.mxl,.mid,.midi" style="display:none" onchange="tcHandleFile(this,\'askq\')">'
-    +       '</div>'
-    +       '<div class="aq-input-row"><textarea class="aq-ctext" id="aq-text" oninput="_taGrow(this)" placeholder="Edit your question…">'+escHtml(text)+'</textarea>'
-    +         '<button class="aq-csend" id="aq-send" aria-label="Save changes" onclick="saveQuestionEdit(\''+reqId+'\')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></button></div>'
-    +     '</div>'
-    +   '</div></section>'
-    +   '<aside class="aq-ctx-col"><div class="aq-hist" id="aq-hist-host"></div><div class="aq-ctx" id="aq-ctx-host">'+aqContextLoading()+'</div></aside>'
-    + '</div>'
-    + '<div class="aq-sheet-ov" id="aq-sheet" onclick="if(event.target===this)aqCloseSheet()"><div class="aq-sheet"><div class="aq-grab"></div><div class="aq-sheet-body"><div id="aq-sheet-ctx">'+aqContextLoading()+'</div></div></div></div>'
-    + '</div>';
-  fillAqContext();
-  fillAqHistory();
-}
-async function saveQuestionEdit(reqId){
-  const ta = document.getElementById('aq-text'); const text = ((ta&&ta.value)||'').trim();
-  const hasMedia = (_aqEditExisting && _aqEditExisting.length) || !!(document.getElementById('inline-media-preview-askq')||{}).childElementCount;
-  if(!text && !hasMedia){ showToast('Write your question, or attach a photo or file.', 3200); if(ta) ta.focus(); return; }
-  const btn = document.getElementById('aq-send'); if(btn) btn.disabled=true;
-  let newMedia = [];
-  try{ if(window.Comments) newMedia = await Comments.uploadMedia('askq'); }
-  catch(e){ showToast(e && e.message ? e.message : 'An attachment is still uploading.', 3800); if(btn) btn.disabled=false; return; }
-  const media = (_aqEditExisting||[]).concat(newMedia||[]);
-  const { error } = await db.rpc('credit_request_edit', { p_id:reqId, p_text:text, p_media:media });
-  if(error){ showToast(/already been answered/i.test(error.message||'') ? 'Matt has replied, so this can no longer be edited.' : ('Could not save. '+(error.message||'')), 3800); if(btn) btn.disabled=false; return; }
-  try{ if(window.Comments) Comments.clearState('askq'); }catch(_){}
-  showToast('Question updated.');
-  go({ flow:'question', req:reqId });
-}
 function aqOpenSheet(){ const s=document.getElementById('aq-sheet'); if(s){ s.classList.add('open'); aqBindSheetDrag(); } }
 function aqCloseSheet(){ const s=document.getElementById('aq-sheet'); if(s){ const sh=s.querySelector('.aq-sheet'); if(sh){ sh.style.transition=''; sh.style.transform=''; } s.classList.remove('open'); } }
 // Drag the mobile sheet down to dismiss. A downward drag that starts while the
@@ -3519,124 +3394,6 @@ function aqAvatar(cls, url, fallback){
              : '<span class="aq-av '+cls+'">'+escHtml(fallback||'')+'</span>';
 }
 function aqMedia(media){ try{ return (window.Comments && media && media.length) ? Comments.renderMedia(media) : ''; }catch(_){ return ''; } }
-async function renderAqThread(view, reqId){
-  const r = await getRequest(reqId);
-  if(!r){ view.innerHTML = '<div class="aq-flow"><button class="aq-x" aria-label="Close" onclick="go({})">'+AQ_X+'</button><div class="aq-lay"><section class="aq-conv"><div class="aq-scroll"><div class="aq-eyb">Ask Matt</div><div class="aq-empty" style="margin-top:40px">That question could not be loaded.</div></div></section></div></div>'; return; }
-  if(r.kind!=='question'){ return renderThread(view, reqId, r.kind); }
-  const own = String(r.email||'').toLowerCase() === String(myEmail||'').toLowerCase();
-  // Treat as owner for any thread that is not the owner's own, even while previewing
-  // as a member, so opening another member's thread never mislabels its author.
-  const owner = ownerActive() || (isOwner() && !own);
-  _aqSendAsOwner = owner;                                   // aqThreadSend reads this for p_as_owner
-  try{ if(window.Comments) Comments.clearState('askreply'); }catch(_){}  // fresh composer each open
-  await ensureMattIdentity();
-  let mName = myName, mAv = myAvatar;
-  if(owner && !own){
-    try{ const { data } = await db.rpc('get_profile_row', { p_email: r.email }); const row=Array.isArray(data)?data[0]:data; if(row){ mName=row.name||(r.email||'').split('@')[0]; mAv=row.avatar_url||null; } else { mName=(r.email||'').split('@')[0]; mAv=null; } }
-    catch(_){ mName=(r.email||'').split('@')[0]; mAv=null; }
-  }
-  const mFirst = escHtml((String(mName||'').trim().split(/\s+/)[0]) || mName);
-  const mInitial = (String(mName||'?').trim()[0]||'?').toUpperCase();
-  let metaR;
-  if(r.status==='delivered') metaR='<span style="color:var(--green);font-weight:600">Answered</span>';
-  else if(r.status==='cancelled') metaR='<span>Withdrawn and refunded</span>';
-  else metaR='<span class="aq-gold">'+fmt(r.cost)+' credits held, awaiting a reply</span>';
-  // The full conversation: the question, then the ongoing messages. A legacy
-  // request delivered before threads existed kept its reply in `response`, so
-  // include that only if it is not already represented in messages.
-  const msgs = [{ from:'member', text:String((r.body&&r.body.text)||''), media:(r.body&&r.body.media)||[] }];
-  const list = Array.isArray(r.messages) ? r.messages : [];
-  if(list.length){ list.forEach(function(m){ msgs.push({ from:m.from, text:String(m.text||''), media:m.media||[], at:m.at }); }); }
-  else if(r.response && r.response.text){ msgs.push({ from:'owner', text:String(r.response.text||''), media:(r.response.media)||[], at:(r.delivered_at||r.created_at) }); }
-  let thread='';
-  msgs.forEach(function(m, i){
-    const isO = m.from==='owner';
-    const mine = isO === owner;
-    const who = isO ? (owner?'You':'Matt') : (owner?escHtml(mName):'You');
-    // While the question is still unanswered the asker can edit it (forgot a
-    // detail or an attachment) or withdraw it for a refund.
-    const canManageQ = (!owner && !isO && i===0 && r.status==='open');
-    const manage = canManageQ
-      ? '<div class="aq-qactions"><button class="aq-withdraw" onclick="go({flow:\'question\',req:\''+r.id+'\',edit:1})">Edit</button><button class="aq-withdraw" onclick="cancelRequest(\''+r.id+'\',true)">Withdraw this question</button></div>'
-      : '';
-    thread += '<div class="aq-msg'+(mine?' me':'')+'">'+aqAvatar(mine?'me':'', isO?mattAvatar:mAv, isO?'M':mInitial)
-      + '<div class="aq-msg-b"><div class="aq-who">'+who+'</div><div class="aq-bubble'+(mine?' me':'')+'">'+msgBody(m.text)+aqMedia(m.media)+'</div>'+manage+'</div></div>';
-  });
-  // The member may send only when it is their turn: after Matt's last message,
-  // never twice in a row, and within the follow-up window. The window closes an
-  // answered thread a couple of days after Matt's last reply so it does not stay
-  // open to a stray reply weeks later; Matt replying again reopens it. Must match
-  // the server guard in credit_thread_send (2 days).
-  const AQ_FOLLOWUP_DAYS = 2;
-  // The last reply in the conversation (everything after the original question),
-  // so a legacy response-only delivery counts too and the turn/window logic and
-  // placeholder match the "Answered" state.
-  const replies = msgs.slice(1);
-  const lastMsg = replies.length ? replies[replies.length-1] : null;
-  const lastIsOwner = !!(lastMsg && lastMsg.from==='owner');
-  const windowOpen = lastIsOwner && lastMsg.at && (Date.now() - Date.parse(lastMsg.at)) <= AQ_FOLLOWUP_DAYS*864e5;
-  const memberTurn = windowOpen;  // owner always has a composer regardless
-  const windowClosed = !owner && lastIsOwner && !windowOpen;  // answered thread past the follow-up window
-  if(r.status==='cancelled') thread += '<div class="aq-wait">This question was withdrawn and the '+fmt(r.cost)+' credits refunded.</div>';
-  // The composer is always present for continuity, but it is greyed and disabled
-  // when the member cannot send: while awaiting Matt's reply, or once the
-  // follow-up window has closed. Its placeholder carries the reason. The owner
-  // can always send. A cancelled (refunded) thread shows no composer.
-  let dock='';
-  if(r.status!=='cancelled'){
-    const canSend = owner || memberTurn;
-    const ph = owner ? ('Write your reply to '+mFirst+'…')
-             : canSend ? 'Send a follow-up…'
-             : windowClosed ? 'This conversation has closed. You can ask Matt a new question any time.'
-             : 'Matt will reply here, and you\'ll get a notification when he does.';
-    const dis = canSend ? '' : ' disabled';
-    const lock = canSend ? '' : ' is-locked';
-    // While a question is unanswered the owner can decline it and refund the hold,
-    // the counterpart to the member's Withdraw and the release valve for one Matt
-    // can't take. Gone once answered (it is charged then).
-    const decline = (owner && r.status==='open')
-      ? '<div class="aq-decline-row"><button class="aq-decline" onclick="cancelRequest(\''+r.id+'\',false)">Decline and refund</button></div>'
-      : '';
-    // Attachments. The owner gets the full shared composer roster (image, file,
-    // video upload + embed, record video, voice memo) so Matt can send anything
-    // back. Members are limited to photos and files (video belongs to the paid
-    // feedback product). Only shown when able to send.
-    const k = 'askreply';
-    const memberTools =
-        '<div class="aq-ctoolbar">'
-      +   '<button class="aq-tbtn" title="Add a photo" aria-label="Add a photo" onclick="document.getElementById(\'tc-fi-img-'+k+'\').click()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg></button>'
-      +   '<button class="aq-tbtn" title="Attach a file" aria-label="Attach a file" onclick="document.getElementById(\'tc-fi-file-'+k+'\').click()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg></button>'
-      +   '<input type="file" id="tc-fi-img-'+k+'" accept="image/*" multiple style="display:none" onchange="tcHandleImage(this,\''+k+'\')">'
-      +   '<input type="file" id="tc-fi-file-'+k+'" accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.zip,.mp3,.wav,.aiff,.aif,.flac,.m4a,.ogg,.opus,.wma,.mid,.midi,.xml,.musicxml,.mxl" style="display:none" onchange="tcHandleFile(this,\''+k+'\')">'
-      + '</div>';
-    const ownerTools = (window.Comments && Comments.toolbarHtml) ? Comments.toolbarHtml(k) : memberTools;
-    // The owner's shared toolbar emits its own #inline-media-preview-<k>; only the
-    // member branch needs one, so we don't duplicate the id.
-    const toolbar = canSend ? ((owner ? '' : '<div id="inline-media-preview-'+k+'"></div>') + (owner ? ownerTools : memberTools)) : '';
-    // The "What Matt sees" context: a rail on desktop, a slide-up sheet on mobile
-    // opened by this trigger (mobile-only via CSS). It was missing from the thread,
-    // so a follow-up on mobile had no way to open it.
-    const trig = '<button class="aq-trigger" onclick="aqOpenSheet()"><span class="eye">'+AQ_EYE+'</span><span><span class="aq-trigger-t">'+(owner ? (mFirst+'’s record') : 'What Matt sees')+'</span> <span class="aq-trigger-s">'+(owner ? 'their practice' : 'your full record')+'</span></span><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 15l-6-6-6 6"/></svg></button>';
-    dock = '<div class="aq-dock">'+trig+'<div class="aq-composer'+lock+'">'+toolbar+'<div class="aq-input-row"><textarea class="aq-ctext" id="aq-reply" oninput="_taGrow(this)" placeholder="'+escHtml(ph)+'"'+dis+'></textarea><button class="aq-csend" id="aq-reply-send" aria-label="Send" onclick="aqThreadSend(\''+r.id+'\')"'+dis+'>'+AQ_SEND+'</button></div></div>'+decline+'</div>';
-  }
-  const railExtra  = !owner ? '<div class="aq-hist" id="aq-hist-host"></div>' : '';
-  const sheetExtra = '';  // mobile sheet drops "Your questions" (now the inbox shows them); the desktop rail keeps it
-  view.innerHTML = '<div class="aq-flow">'
-    + '<button class="aq-back" aria-label="'+(owner?'Back to questions':'Back to your questions')+'" onclick="go({flow:\'question\'})"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></button>'
-    + '<button class="aq-x" aria-label="Close" onclick="go({})">'+AQ_X+'</button>'
-    + '<div class="aq-lay"><section class="aq-conv"><div class="aq-scroll">'
-    +   '<div class="aq-eyb">Ask Matt</div>'
-    +   '<div class="aq-meta"><span class="aq-meta-i">'+AQ_LOCK+(owner?('Question from '+escHtml(mName)):'Private to you and Matt')+'</span><span class="aq-meta-sep"></span>'+metaR+'</div>'
-    +   '<div class="aq-thread">'+thread+'</div>'
-    + '</div>'+dock+'</section>'
-    + '<aside class="aq-ctx-col">'+railExtra+'<div class="aq-ctx" id="aq-ctx-host">'+aqContextLoading()+'</div></aside>'
-    + '</div>'
-    + '<div class="aq-sheet-ov" id="aq-sheet" onclick="if(event.target===this)aqCloseSheet()"><div class="aq-sheet"><div class="aq-grab"></div><div class="aq-sheet-body">'+sheetExtra+'<div id="aq-sheet-ctx">'+aqContextLoading()+'</div></div></div></div>'
-    + '</div>';
-  fillAqContext(owner && !own ? r.email : null, owner && !own ? mFirst : null);
-  if(!owner) fillAqHistory();
-  const sc = view.querySelector('.aq-scroll'); if(sc) sc.scrollTop = sc.scrollHeight;
-}
 async function aqThreadSend(id){ if(_gfix){ showToast('Gallery preview — nothing was sent.'); return; }
   const ta = document.getElementById('aq-reply'); const text = ((ta&&ta.value)||'').trim();
   const hasMedia = !!(document.getElementById('inline-media-preview-askreply')||{}).childElementCount;
@@ -3892,7 +3649,7 @@ async function renderFeedbackThread(view, reqId){
   document.body.classList.add('ask-flow');   // before the await, so the header never flashes
   const r = await getRequest(reqId);
   if(!r){ view.innerHTML = '<div class="aq-flow"><button class="aq-x" aria-label="Close" onclick="go({})">'+AQ_X+'</button><div class="fb-wrap"><div class="fb-in"><div class="aq-empty" style="margin-top:40px">That could not be loaded.</div></div></div></div>'; return; }
-  if(r.kind!=='feedback'){ return r.kind==='question' ? renderAqThread(view, reqId) : renderThread(view, reqId, r.kind); }
+  if(r.kind!=='feedback'){ return r.kind==='question' ? go({ flow:'question', req:reqId }) : renderThread(view, reqId, r.kind); }
   const own = String(r.email||'').toLowerCase()===String(myEmail||'').toLowerCase();
   const owner = ownerActive() || (isOwner() && !own);
   _aqSendAsOwner = owner;
@@ -5411,7 +5168,7 @@ function renderPlanReader(view, r, owner){
   _DPR.weeks.forEach(function(w,i){ var tot=_planCountItems(w.children), d=w._done||0;
     _DPR.navItems.push({ kind:'week', label:w.label||('Week '+(i+1)), pct:tot?Math.round(100*d/tot):0, stages:_dprWeekStages(w) });
   });
-  var chrome='<button class="aq-back" aria-label="Back to your questions" onclick="go({flow:\'question\'})">'+FR_BACK+'</button>'
+  var chrome='<button class="aq-back" aria-label="Back to Ask" onclick="go({})">'+FR_BACK+'</button>'
     + '<button class="aq-x" aria-label="Close" onclick="go({})">'+AQ_X+'</button>';
   var inner='<aside class="dpr-rail">'+_dprRailHtml()+'</aside>'
     + '<main class="dpr-work"><div class="dpr-surface"><div class="dpr-stage"><div class="dpr-track-x" id="dpr-track"></div></div><div class="dpr-pager" id="dpr-pager"></div></div></main>';
