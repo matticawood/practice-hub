@@ -1502,6 +1502,7 @@ function _adminMenuHTML(id) {
   return `<div class="post-menu-wrap" onclick="event.stopPropagation()">
     <button class="post-menu-btn" onclick="togglePostMenu('${id}',event)" aria-label="Options"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><circle cx="12" cy="5" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="12" cy="19" r="1.6"/></svg></button>
     <div class="post-menu" id="post-menu-${id}" style="display:none">
+      ${f.isCurrentWeek ? "" : `<button class="post-menu-item" onclick="recycleFocus('${id}')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>Re-run this week</button>`}
       <button class="post-menu-item" onclick="openEditForm('${id}')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4 9.5-9.5z"/></svg>Edit</button>
       <button class="post-menu-item" onclick="toggleFocusHidden('${id}')">${hideIcon}${hideLabel}</button>
       <button class="post-menu-item post-menu-item-danger" onclick="deleteFocus('${id}')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>Delete</button>
@@ -1516,6 +1517,43 @@ window.toggleFocusHidden = async function (focusId) {
   const { error } = await db.from("weekly_focus").update({ hidden: next }).eq("id", focusId);
   if (error) { alert("Could not update: " + error.message); return; }
   await loadFocuses();
+};
+
+/* Re-run an old focus as this week's, in one step: publish a fresh copy dated
+   now (so it leads and carries no old comments/likes), hide the original so the
+   archive never shows a duplicate, and notify members exactly as a normal
+   publish does. No retyping, no manual hiding. */
+window.recycleFocus = async function (focusId) {
+  _closePostMenus();
+  const src = _focuses.find(x => x.id === focusId);
+  if (!src) return;
+  if (!confirm(`Re-run "${src.headline}" as this week's focus now?\n\nMembers will be notified, and the original (with its old comments) is hidden so the archive isn't duplicated.`)) return;
+
+  // 1. Fresh copy, dated now so it becomes "This Week"; notified_at set so the
+  //    go-live cron never double-notifies it.
+  const nowIso = new Date().toISOString();
+  const { data: focus, error } = await db.from("weekly_focus")
+    .insert({ headline: src.headline, intro: src.intro, steps: src.steps, closing: src.closing,
+              theme: src.theme, published_at: nowIso, hidden: false, notified_at: nowIso })
+    .select().single();
+  if (error) { alert("Could not re-run: " + error.message); return; }
+
+  // 2. Hide the original so there is no duplicate in the archive (comments kept).
+  const { error: hideErr } = await db.from("weekly_focus").update({ hidden: true }).eq("id", focusId);
+  if (hideErr) alert("Published, but could not hide the original: " + hideErr.message);
+
+  // 3. Notify every member, same shape as a normal publish.
+  const { data: members } = await db.from("allowed_emails").select("email");
+  if (members?.length) {
+    const notifications = members
+      .filter(m => m.email !== myEmail)
+      .map(m => ({ email: m.email, type: "weekly_focus", title: "New Weekly Practice Focus",
+                   body: (src.headline || "").slice(0, 120), link_url: `/focus.html?post=${focus.id}`, metadata: {} }));
+    if (notifications.length) await db.from("notifications").insert(notifications);
+  }
+
+  await loadFocuses();
+  showFocusDetail(focus.id);
 };
 function _closePostMenus() {
   document.querySelectorAll(".post-menu").forEach(m => m.style.display = "none");
