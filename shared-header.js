@@ -295,6 +295,19 @@ if (!window.__showAsk && SH_SUBNAV.hub) {
       body.sh-light #header-chat-btn:hover svg, body.sh-light #notif-bell-btn:hover svg { stroke: #1a1410; }
       body.sh-light #header-chat-btn.active { background: var(--accent, #f5c518); border-color: var(--accent, #f5c518); }
       body.sh-light #header-chat-btn.active svg { stroke: #1a1410; }
+      /* The top bar's buttons, as community has them, so the menu is the same on
+         every light page. Its values, written out because --border and the rest
+         differ from page to page. */
+      body.sh-light #app-header .btn-ghost,
+      body.sh-light #app-header .btn-bell,
+      body.sh-light #app-header #presence-btn,
+      body.sh-light #app-header #sh-search-btn { border-color: #e5e7eb !important; color: #55555b !important; }
+      body.sh-light #app-header #presence-btn .presence-count { color: #55555b !important; }
+      body.sh-light #app-header .btn-ghost:hover,
+      body.sh-light #app-header .btn-bell:hover,
+      body.sh-light #app-header #presence-btn:hover,
+      body.sh-light #app-header #sh-search-btn:hover { border-color: var(--accent, #f5c518) !important; color: #8a5a00 !important; }
+      body.sh-light #app-header .btn-bell { height: 30px !important; min-height: 30px !important; padding-top: 0 !important; padding-bottom: 0 !important; }
     }
     @media (max-width: 768px), (orientation: portrait) and (max-width: 1024px) {
       #sh-sidebar { display: none; }
