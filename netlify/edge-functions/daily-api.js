@@ -116,7 +116,7 @@ export default async (request) => {
   const token = authHeader.replace("Bearer ", "").trim();
   if (!token) return json({ error: "No auth token provided" }, 401);
 
-  let userEmail;
+  let userEmail, userId;
   try {
     const parts = token.split(".");
     if (parts.length !== 3) throw new Error("Malformed JWT");
@@ -127,8 +127,22 @@ export default async (request) => {
     if (!payload.exp || payload.exp < Math.floor(Date.now() / 1000)) throw new Error("Token expired");
     userEmail = payload.email?.toLowerCase();
     if (!userEmail) throw new Error("No email in token");
+    userId = payload.sub || null;
   } catch (e) {
     return json({ error: "Invalid token: " + e.message }, 401);
+  }
+
+  // Decoding a token only says who it CLAIMS to be. The database checks the signature,
+  // and does so without needing the session record, so ask it (zero rows, nothing is read)
+  // before trusting the email. Without this, a made-up token naming the owner passed isAdmin().
+  try {
+    const check = await fetch(`${SUPABASE_URL}/rest/v1/allowed_emails?select=email&limit=0`, {
+      headers: { "apikey": SUPABASE_ANON, "Authorization": `Bearer ${token}` }
+    });
+    if (check.status >= 500) return json({ error: "Could not check your sign-in. Please try again." }, 503);
+    if (!check.ok) return json({ error: "Invalid token" }, 401);
+  } catch {
+    return json({ error: "Could not check your sign-in. Please try again." }, 503);
   }
 
   // ── Helper: is admin? ──────────────────────────────────────────────────────
@@ -1088,10 +1102,24 @@ export default async (request) => {
     const MUX_TOKEN_SECRET = Netlify.env.get("MUX_TOKEN_SECRET");
     const { assetId } = body;
     if (!assetId) return json({ error: "assetId required" }, 400);
+    if (!/^[A-Za-z0-9]+$/.test(String(assetId))) return json({ error: "Invalid assetId" }, 400);
 
-    const res = await fetch(`https://api.mux.com/video/v1/assets/${assetId}`, {
+    const muxAuth  = "Basic " + btoa(`${MUX_TOKEN_ID}:${MUX_TOKEN_SECRET}`);
+    const assetUrl = `https://api.mux.com/video/v1/assets/${assetId}`;
+
+    // A member's upload carries their id (see create-mux-upload), set here on the server.
+    // Videos from before that have no id on them, so only the owner can delete those.
+    if (!(await isAdmin())) {
+      const look = await fetch(assetUrl, { headers: { "Authorization": muxAuth } });
+      if (look.status === 404) return json({ ok: true });
+      if (!look.ok) return json({ error: "Could not check that video" }, 502);
+      const owner = (await look.json())?.data?.passthrough;
+      if (!userId || owner !== `member:${userId}`) return json({ error: "Forbidden" }, 403);
+    }
+
+    const res = await fetch(assetUrl, {
       method: "DELETE",
-      headers: { "Authorization": "Basic " + btoa(`${MUX_TOKEN_ID}:${MUX_TOKEN_SECRET}`) }
+      headers: { "Authorization": muxAuth }
     });
     if (!res.ok && res.status !== 404) {
       const data = await res.json().catch(() => ({}));
@@ -1115,7 +1143,8 @@ export default async (request) => {
       },
       body: JSON.stringify({
         cors_origin: "*",
-        new_asset_settings: { playback_policy: ["public"] }
+        // Whose video it is, so only they (or the owner) can delete it
+        new_asset_settings: { playback_policy: ["public"], ...(userId ? { passthrough: `member:${userId}` } : {}) }
       })
     });
     const data = await res.json();
