@@ -1756,7 +1756,8 @@
   </style>
   <!-- the front page: its own files, switched on by body.ask-home -->
   <link rel="stylesheet" href="/ask-home.css?v=2" />
-  <link rel="stylesheet" href="/ask-question.css?v=1" />
+  <link rel="stylesheet" href="/ask-question.css?v=2" />
+  <link rel="stylesheet" href="/ask-feedback.css?v=1" />
 </head>
 <body class="hub-mode">
 <script>(function(){ var p=new URLSearchParams(location.search); if(["question","feedback","plan"].indexOf(p.get("flow")||"")<0 && !p.get("gallery")) document.body.classList.add("ask-home"); })();</script>
@@ -1768,7 +1769,8 @@
 <script src="/shared-header.js?v=2026122411"></script>
 
 <script src="/ask-home.js?v=6"></script>
-<script src="/ask-question.js?v=1"></script>
+<script src="/ask-question.js?v=2"></script>
+<script src="/ask-feedback.js?v=1"></script>
 
 <main id="app-main" style="display:none">
   <div id="ask"><div class="ask-wrap"><div id="owner-bar"></div><div id="ask-view"></div></div></div>
@@ -1992,7 +1994,7 @@ function go(params){
 window.addEventListener('popstate', render);
 // The "What Matt sees" sheet is mobile-only: widening past the rail breakpoint
 // closes it so it does not reappear if the window is later narrowed again.
-window.addEventListener('resize', function(){ if(window.innerWidth >= 901 && typeof aqCloseSheet === 'function') aqCloseSheet(); if(typeof fbcGrow==='function' && document.getElementById('fbc')) fbcGrow(); });
+window.addEventListener('resize', function(){ if(window.innerWidth >= 901 && typeof aqCloseSheet === 'function') aqCloseSheet(); });
 
 async function render(){
   const sp = new URLSearchParams(window.location.search);
@@ -2005,19 +2007,21 @@ async function render(){
   const flow = sp.get('flow') || '';
   const req  = sp.get('req') || '';
   const home = ['question','feedback','plan'].indexOf(flow) < 0;   // anything else is the front page
-  // Back and Forward inside a question that is already open: it moves between its own screens.
+  // Back and Forward inside a question or a recording that is already open: it moves between its own screens.
   if(flow === 'question' && AskQuestion.back(req, history.state)) return;
+  if(flow === 'feedback' && AskFeedback.back(req, history.state)) return;
   if(flow !== 'question') AskQuestion.unmount();
+  if(flow !== 'feedback') AskFeedback.unmount();
   if(!home) await loadBalance();   // the front page reads its own
   renderOwnerBar();
   // The question flow is a full-bleed immersive conversation (chrome hidden); the
   // hub and the other flows keep the app chrome. Toggle before rendering so the
   // layout measures against the right shell.
-  document.body.classList.toggle('ask-flow', flow === 'question');
+  document.body.classList.toggle('ask-flow', flow === 'question' || flow === 'feedback');
   _homeOn(home); if(!home){ _hubTurn++; if(req) _markReplyRead(req); }
   const view = document.getElementById('ask-view');
   if(flow === 'question')      await renderQuestion(view, req, sp.get('edit')==='1');
-  else if(flow === 'feedback') await renderFeedback(view, req);
+  else if(flow === 'feedback') await renderFeedback(view, req, sp.get('edit')==='1');
   else if(flow === 'plan')     await renderPlan(view, req);
   else                         await renderHub(view);
   _measureShell();
@@ -2138,8 +2142,8 @@ const _GGROUPS = [
   { g:'The hub', items:[['hub-empty','Hub · no requests yet'],['hub-one','Hub · one waiting'],['hub-member','Hub · a few requests'],['hub-replied','Hub · reply ready'],['hub-refunded','Hub · includes a refund'],['hub-many','Hub · many (view more)'],['hub-owner','Hub (you, owner)']] },
   { g:'Private question · member', items:[['q-compose','Writing a question'],['q-shortfall','Not enough credits'],['q-waiting','Waiting for a reply'],['q-answered','Answered'],['q-back','Followed up'],['q-followup','Answered twice, closed'],['q-answered-closed','Closed after 48 hours'],['q-withdrawn','Withdrawn'],['q-declined','Declined'],['q-refunded','Refunded (older)']] },
   { g:'Private question · you (owner)', items:[['q-owner-open','Open question (reply)'],['q-owner-done','One you answered'],['q-owner-back','They wrote back'],['q-owner-closed','Closed'],['q-owner-gone','Declined']] },
-  { g:'Feedback · member', items:[['f-compose','Composer (empty)'],['f-shortfall','Not enough credits'],['f-inbox','Your recordings (list)'],['f-inbox-many','Your recordings · many'],['f-waiting-score','Waiting · with score'],['f-waiting-noscore','Waiting · no score'],['f-longhist','Waiting · long history'],['f-delivered-score','Delivered · with score'],['f-delivered-points','Delivered · points (clip+timestamp)'],['f-delivered-landscape','Delivered · landscape score'],['f-delivered-1page','Delivered · single-page score'],['f-delivered-noscore','Delivered · no score'],['f-followup','Delivered + follow-up'],['f-refunded','Refunded']] },
-  { g:'Feedback · you (owner)', items:[['f-owner-queue','Feedback queue'],['f-owner-editor-score','Editor · with score'],['f-owner-editor-noscore','Editor · no score'],['f-owner-done','One you delivered']] },
+  { g:'Feedback · member', items:[['f-compose','Sending a recording'],['f-shortfall','Not enough credits'],['f-waiting-score','Waiting, with sheet music'],['f-waiting-noscore','Waiting, no sheet music'],['f-delivered-points','Answered, with moments'],['f-delivered-score','Answered (older, words only)'],['f-delivered-landscape','Answered, wide sheet music'],['f-delivered-1page','Answered, one page'],['f-delivered-noscore','Answered, no sheet music'],['f-back','Followed up'],['f-followup','Answered twice, closed'],['f-delivered-closed','Closed after 48 hours'],['f-withdrawn','Withdrawn'],['f-declined','Declined'],['f-refunded','Refunded (older)']] },
+  { g:'Feedback · you (owner)', items:[['f-owner-editor-score','Writing, with sheet music'],['f-owner-editor-noscore','Writing, no sheet music'],['f-owner-done','One you answered'],['f-owner-back','They wrote back'],['f-owner-closed','Closed'],['f-owner-gone','Declined']] },
   { g:'Direction plan · member', items:[['plan-request','Request form'],['plan-waiting','Waiting'],['plan-reader','Delivered plan (reader)']] },
   { g:'Direction plan · you (owner)', items:[['plan-editor-blank','Editor · blank (4 weeks)'],['plan-editor-draft','Editor · populated']] }
 ];
@@ -2188,32 +2192,25 @@ function _gData(id){
     case 'q-owner-gone':      return Object.assign({},OWN,{ balance:0, flow:'question', req:'q3', requests:[_gQReq({id:'q3',status:'cancelled',ago:6,resp:{declined:true,text:''}})] });
     case 'f-compose':         return Object.assign({},MEM,{ balance:5000, requests:[], flow:'feedback', how:'compose' });
     case 'f-shortfall':       return Object.assign({},MEM,{ balance:300,  requests:[], flow:'feedback', how:'compose' });
-    case 'f-inbox':           return Object.assign({},MEM,{ balance:5000, flow:'feedback', how:'inbox', requests:[_gFbReq({id:'f1',status:'open',score:true}),_gFbReq({id:'f2',status:'delivered',resp:FBRESP,score:true,ago:8,delivered:5}),_gFbReq({id:'f3',status:'cancelled',ago:12})] });
-    case 'f-inbox-many': {
-      const pieces=['Chopin Nocturne Op.9 No.2','Bach Prelude in C','Debussy Clair de Lune','Chopin Ballade No.1','Beethoven Für Elise','Satie Gymnopédie No.1','Schumann Träumerei','Chopin Waltz in A minor','Grieg Arietta','Mozart Sonata K.545','Debussy Arabesque No.1','Chopin Raindrop Prelude'];
-      const sts=['open','delivered','open','delivered','cancelled','delivered','open','delivered','delivered','open','cancelled','delivered'];
-      const many=pieces.map(function(p,i){ return _gFbReq({ id:'f'+i, status:sts[i], resp:sts[i]==='delivered'?FBRESP:null, score:i%2===0, piece:p, ago:i*3, delivered:i*3-1 }); });
-      return Object.assign({},MEM,{ balance:5000, flow:'feedback', how:'inbox', requests:many });
-    }
     case 'f-waiting-score':   return Object.assign({},MEM,{ balance:5000, flow:'feedback', req:'f1', requests:[_gFbReq({id:'f1',status:'open',score:true})] });
     case 'f-waiting-noscore': return Object.assign({},MEM,{ balance:5000, flow:'feedback', req:'f1', requests:[_gFbReq({id:'f1',status:'open',score:false})] });
-    case 'f-longhist': {
-      const pieces=['Ballade No.1','Prelude & Fugue in C#','Clair de Lune','Sonata K.545','Für Elise','Gymnopédie No.1','Arabesque No.1','Raindrop Prelude','Minuet in G','Golliwog’s Cakewalk','Waltz in A minor','Rêverie','Prelude in E minor','Solfeggietto'];
-      const longNote='I have been circling the coda for weeks. The left-hand leaps land about eight times in ten now, but the moment I bring the right hand in my shoulder tenses and the tone turns harsh. Could you watch my wrist from bar 208 and tell me whether I am leading with the arm or the fingers?';
-      const reqs=pieces.map(function(p,i){ return _gFbReq({ id:'f'+(i+1), status:(i===0?'open':(i%3===0?'delivered':(i%5===0?'cancelled':'open'))), resp:(i%3===0?{text:'Good progress.'}:null), score:(i%2===0), piece:'Chopin '+p, note:(i===0?longNote:'A quick look at '+p+', please.'), ago:i*4, delivered:i*4-1 }); });
-      return Object.assign({},MEM,{ balance:5000, flow:'feedback', req:'f1', requests:reqs, ctx:_gLongCtx() });
-    }
     case 'f-delivered-score':   return Object.assign({},MEM,{ balance:5000, flow:'feedback', req:'f2', requests:[_gFbReq({id:'f2',status:'delivered',resp:FBRESP,score:true,ago:3,delivered:0.3})] });
     case 'f-delivered-landscape':return Object.assign({},MEM,{ balance:5000, flow:'feedback', req:'f2', requests:[_gFbReq({id:'f2',status:'delivered',resp:FBRESP,score:true,scoreObj:_GSCORE_LS,ago:3,delivered:0.3})] });
     case 'f-delivered-1page':   return Object.assign({},MEM,{ balance:5000, flow:'feedback', req:'f2', requests:[_gFbReq({id:'f2',status:'delivered',resp:FBRESP,score:true,scoreObj:_GSCORE_1P,ago:3,delivered:0.3})] });
     case 'f-delivered-points':  return Object.assign({},MEM,{ balance:5000, flow:'feedback', req:'f2', requests:[_gFbReq({id:'f2',status:'delivered',resp:FBRESP_POINTS,score:true,ago:3,delivered:0.3})] });
     case 'f-delivered-noscore': return Object.assign({},MEM,{ balance:5000, flow:'feedback', req:'f2', requests:[_gFbReq({id:'f2',status:'delivered',resp:FBRESP,score:false,ago:3,delivered:0.3})] });
-    case 'f-followup':        return Object.assign({},MEM,{ balance:5000, flow:'feedback', req:'f2', requests:[_gFbReq({id:'f2',status:'delivered',resp:FBRESP,score:true,ago:5,delivered:3,messages:FUP})] });
+    case 'f-back':            return Object.assign({},MEM,{ balance:5000, flow:'feedback', req:'f2', requests:[_gFbReq({id:'f2',status:'delivered',resp:FBRESP_POINTS,score:true,ago:2,delivered:1,messages:FUPQ})] });
+    case 'f-followup':        return Object.assign({},MEM,{ balance:5000, flow:'feedback', req:'f2', requests:[_gFbReq({id:'f2',status:'delivered',resp:FBRESP_POINTS,score:true,ago:5,delivered:3,messages:FUP})] });
+    case 'f-delivered-closed':return Object.assign({},MEM,{ balance:5000, flow:'feedback', req:'f2', requests:[_gFbReq({id:'f2',status:'delivered',resp:FBRESP_POINTS,score:true,ago:9,delivered:5})] });
+    case 'f-withdrawn':       return Object.assign({},MEM,{ balance:5000, flow:'feedback', req:'f3', requests:[_gFbReq({id:'f3',status:'cancelled',ago:6,resp:{withdrawn:true}})] });
+    case 'f-declined':        return Object.assign({},MEM,{ balance:5000, flow:'feedback', req:'f3', requests:[_gFbReq({id:'f3',status:'cancelled',ago:6,resp:{declined:true,text:'I can’t hear the left hand in this one. Try again with the phone closer to the piano and I’ll go through it with you.'}})] });
+    case 'f-owner-back':      return Object.assign({},OWN,{ balance:0, flow:'feedback', req:'f2', requests:[_gFbReq({id:'f2',status:'delivered',resp:FBRESP_POINTS,score:true,ago:2,delivered:1,messages:FUPQ})] });
+    case 'f-owner-closed':    return Object.assign({},OWN,{ balance:0, flow:'feedback', req:'f2', requests:[_gFbReq({id:'f2',status:'delivered',resp:FBRESP_POINTS,score:true,ago:9,delivered:8,messages:FUP})] });
+    case 'f-owner-gone':      return Object.assign({},OWN,{ balance:0, flow:'feedback', req:'f3', requests:[_gFbReq({id:'f3',status:'cancelled',ago:6,resp:{declined:true,text:''}})] });
     case 'f-refunded':        return Object.assign({},MEM,{ balance:5000, flow:'feedback', req:'f3', requests:[_gFbReq({id:'f3',status:'cancelled',ago:6})] });
-    case 'f-owner-queue':     return Object.assign({},OWN,{ balance:0, flow:'feedback', how:'ownerq', requests:[_gFbReq({id:'f1',status:'open',score:true,ago:1}),_gFbReq({id:'f4',status:'delivered',resp:FBRESP,score:true,ago:6,delivered:4,messages:FUPQ,piece:'Bach, Prelude in C'}),_gFbReq({id:'f2',status:'delivered',resp:FBRESP,score:true,ago:8,delivered:5}),_gFbReq({id:'f3',status:'cancelled',ago:12})] });
     case 'f-owner-editor-score':   return Object.assign({},OWN,{ balance:0, flow:'feedback', req:'f1', requests:[_gFbReq({id:'f1',status:'open',score:true})] });
     case 'f-owner-editor-noscore': return Object.assign({},OWN,{ balance:0, flow:'feedback', req:'f1', requests:[_gFbReq({id:'f1',status:'open',score:false})] });
-    case 'f-owner-done':      return Object.assign({},OWN,{ balance:0, flow:'feedback', req:'f2', requests:[_gFbReq({id:'f2',status:'delivered',resp:FBRESP,score:true,ago:5,delivered:3})] });
+    case 'f-owner-done':      return Object.assign({},OWN,{ balance:0, flow:'feedback', req:'f2', requests:[_gFbReq({id:'f2',status:'delivered',resp:FBRESP_POINTS,score:true,ago:3,delivered:0.5})] });
     case 'plan-request':      return Object.assign({},MEM,{ balance:5000, flow:'plan', how:'request', requests:[] });
     case 'plan-waiting':      return Object.assign({},MEM,{ balance:5000, flow:'plan', req:'p1', requests:[_gPlanReq({id:'p1',status:'open'})] });
     case 'plan-reader':       return Object.assign({},MEM,{ balance:5000, flow:'plan', req:'p1', requests:[_gPlanReq({id:'p1',status:'delivered',resp:_GPLAN,ago:2,delivered:0.3})] });
@@ -2238,8 +2235,6 @@ async function _galleryPlay(view, id){
       if(d.how==='request') return renderPlan(view, '');
       return renderPlan(view, d.req);
     } else {
-      if(d.how==='inbox')  return renderFeedbackInbox(view, d.requests);
-      if(d.how==='ownerq') return renderFeedbackOwnerInbox(view, d.requests);
       if(d.how==='compose')return renderFeedback(view, '');
       return renderFeedback(view, d.req);
     }
@@ -2695,8 +2690,8 @@ async function _homeNames(reqs){
     try{ const { data } = await db.rpc('get_profile_row', { p_email:e }); const p = Array.isArray(data) ? data[0] : data; if(p && String(p.name||'').trim()) _names.set(e, p.name.trim()); }catch(_){}
   }));
 }
-// A question stays in the list however it ended. On Matt's side, only the ones he declined himself.
-function _homeKeeps(r, owner){ return r.status!=='cancelled' || (r.kind==='question' && (!owner || !!(r.response && r.response.declined))); }
+// A question or a recording stays in the list however it ended. On Matt's side, only the ones he declined himself.
+function _homeKeeps(r, owner){ return r.status!=='cancelled' || (r.kind!=='plan' && r.kind!=='lesson' && (!owner || !!(r.response && r.response.declined))); }
 function _homeWhen(word, iso){
   const d = new Date(iso); if(isNaN(d)) return word;
   const now = new Date(), days = Math.round((new Date(now.getFullYear(),now.getMonth(),now.getDate()) - new Date(d.getFullYear(),d.getMonth(),d.getDate()))/864e5);
@@ -2777,7 +2772,7 @@ async function renderHub(view){
       if(data && data.already){ showToast('Matt has already answered this one.', 4000); render(); return false; }
       await loadBalance(); return _balance;
     },
-    gone: function(r){ return r.kind==='question' ? _homeRow(Object.assign({}, r, { status:'cancelled', response:{ withdrawn:true } }), {}, false) : null; },
+    gone: function(r){ return r.kind!=='plan' ? _homeRow(Object.assign({}, r, { status:'cancelled', response:{ withdrawn:true } }), {}, false) : null; },
     search: async function(q){ if(_searched.has(q)) return _searched.get(q); const { data, error } = await db.rpc('ask_search', { p_q:q, p_limit:30 }); if(error) throw error; _searched.set(q, data || []); return data || []; },
     portrait: _homePortrait,
     article: async function(slug){ const { data, error } = await db.from('mmt_articles').select('title,body_html').eq('slug', slug).eq('status','published').maybeSingle(); if(error || !data) throw (error || new Error('none')); return data; },
@@ -3455,1125 +3450,80 @@ async function deliverThread(id){ if(_gfix){ showToast('Gallery preview — noth
 }
 
 // ── Feedback flow ──────────────────────────────────────────────────────────────
-// ── Feedback: Phase 1, member submission (immersive, real uploads) ───────────────
-// The recording is the product here, so video IS allowed (unlike the question
-// flow). Video routes to Mux; the score is a PDF or photo; both stage into one
-// uploader key. Delivery (the owner's inline feedback editor) is a later phase.
-function renderFeedbackInbox(view, qs){
-  try{ if(window.Comments) Comments.clearState('fbsubmit'); }catch(_){}
-  _inboxGrouped(view, qs, {
-    flow:'feedback', flowClass:'fb-green', eyb:'Feedback on a recording', title:'Your recordings', newLabel:'Send a new recording',
-    awaitTitle:'Awaiting feedback', doneTitle:'Ready',
-    textOf:function(r){ return String((r.body&&r.body.piece)||(r.body&&r.body.note)||'').trim() || 'Your recording'; }
-  });
-}
-function renderFeedbackOwnerInbox(view, qs){
-  qs = qs || [];
-  const byTime = function(a,b){ return String(b.created_at||'').localeCompare(String(a.created_at||'')); };
-  // A delivered recording needs another look when the member has written back since
-  // the delivery — i.e. the last message in the thread is theirs, not Matt's.
-  const needsReply = function(r){ const m=Array.isArray(r.messages)?r.messages:[]; return r.status==='delivered' && m.length>0 && m[m.length-1].from==='member'; };
-  const toReview  = qs.filter(function(r){ return r.status==='open'||r.status==='in_progress'; }).sort(byTime);
-  const followups = qs.filter(needsReply).sort(byTime);
-  const done      = qs.filter(function(r){ return r.status==='delivered' && !needsReply(r); }).sort(byTime);
-  const refunded  = qs.filter(function(r){ return r.status==='cancelled'; }).sort(byTime);
-  const dateOf = function(r){ return escHtml(_dayLabel(String(r.created_at||'').slice(0,10))); };
-  const row = function(r, full, hl){
-    const piece = String((r.body&&r.body.piece)||(r.body&&r.body.note)||'').trim() || 'A recording';
-    const who = escHtml((r.email||'').split('@')[0] || r.email || '');
-    return '<button class="aqg-row'+(full?'':' compact')+(hl?(' '+hl):'')+'" onclick="go({flow:\'feedback\',req:\''+r.id+'\'})">'
-      + '<span class="aqg-q">'+escHtml(piece)+'</span>'
-      + '<span class="aqg-right"><span class="aqg-meta2"><span class="aqg-who">'+who+'</span><span class="aqg-when">'+dateOf(r)+'</span></span>'+AQG_CHEV+'</span>'
-      + '</button>';
-  };
-  const grp = function(cls, title, n, rowsHtml){
-    return '<div class="aqg-grp '+cls+'"><div class="aqg-h"><span class="aqg-t">'+escHtml(title)+'</span><span class="aqg-n">'+n+'</span></div><div class="aqg-list">'+rowsHtml+'</div></div>';
-  };
-  let out='';
-  if(toReview.length)  out += grp('await','To review',toReview.length, toReview.map(function(r){ return row(r,true,'hl-gold'); }).join(''));
-  if(followups.length) out += grp('await','Follow-ups to reply to',followups.length, followups.map(function(r){ return row(r,true,'hl-gold'); }).join(''));
-  if(done.length)      out += grp('done','Delivered',done.length, done.map(function(r,i){ return row(r, i===0, i===0?'hl-green':''); }).join(''));
-  if(refunded.length)  out += grp('refunded','Refunded',refunded.length, refunded.map(function(r){ return row(r,false); }).join(''));
-  if(!qs.length) out = '<div class="aq-ib-empty"><div class="aq-ib-empty-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg></div><div class="aq-ib-empty-t">No recordings yet</div><div class="aq-ib-empty-s">When a member sends you a recording for feedback, it will show up here.</div></div>';
-  view.innerHTML='<div class="aq-flow fb-green"><button class="aq-x" aria-label="Close" onclick="go({})">'+AQ_X+'</button>'
-    + '<div class="aq-inbox"><div class="aq-inbox-in">'
-    +   '<div class="aq-eyb">Feedback on a recording</div>'
-    +   '<div class="aq-inbox-head"><h2 class="aq-inbox-title">Recordings</h2></div>'
-    +   out
-    + '</div></div></div>';
-}
-async function renderFeedback(view, reqId){
-  if(reqId){ return renderFeedbackThread(view, reqId); }
-  // The owner lands on the full recordings list; a member on their own list (or
-  // straight into the composer if they have none, or asked for a new one).
-  if(ownerActive()){
-    document.body.classList.add('ask-flow');
-    let qs=[]; try{ const { data } = await db.from('credit_requests').select('*').eq('kind','feedback').order('created_at',{ascending:false}); qs=data||[]; }catch(_){}
-    return renderFeedbackOwnerInbox(view, qs);
-  }
-  document.body.classList.add('ask-flow');   // before the await, so the chrome never flashes on a fresh load
-  const newq = new URLSearchParams(location.search).get('new')==='1';
-  if(!newq){
-    let qs=[]; try{ const all=await myRequests(); qs=(all||[]).filter(function(r){ return r.kind==='feedback'; }); }catch(_){}
-    if(qs.length){ return renderFeedbackInbox(view, qs); }
-  }
-  if(!canAfford(CAT.feedback.cost)){ return renderShortfall(view, 'feedback'); }
-  document.body.classList.add('ask-flow');   // immersive: hide the app header behind the overlay
-  const cost = CAT.feedback.cost; const k='fbsubmit';
-  try{ if(window.Comments) Comments.clearState(k); }catch(_){}
-  // Same immersive conversation as the private question; the composer is a single
-  // de-boxed column: the recording is the hero, the score a lighter secondary, then
-  // the piece/message fields. The rail carries the recordings history + "What Matt sees".
-  // Icons used only in this composer.
-  const VID_IC='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2.5"/></svg>';
-  const UP_IC='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3"/><path d="m7 8 5-5 5 5"/><path d="M5 15v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4"/></svg>';
-  const SCORE_IC='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>';
-  const SEND_IC='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13M22 2l-7 20-4-9-9-4z"/></svg>';
-  view.innerHTML = '<div class="aq-flow fb-green">'
-    + (newq ? '<button class="aq-back" aria-label="Back to your recordings" onclick="go({flow:\'feedback\'})"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg></button>' : '')
-    + '<button class="aq-x" aria-label="Close" onclick="go({})">'+AQ_X+'</button>'
-    + '<div class="aq-lay"><section class="aq-conv fbm-conv"><div class="fbm-form">'
-    +   '<div class="aq-eyb">Feedback on a recording</div>'
-    +   '<div class="aq-meta"><span class="aq-meta-i">'+AQ_LOCK+'Private to you and Matt</span><span class="aq-meta-sep"></span><span><span class="aq-gold">'+fmt(cost)+' credits held</span>, refunded if he can\'t take it</span></div>'
-
-    +   '<div class="fbm-att fbm-att-rec" id="fb-rec-block">'
-    +     '<div class="fbm-att-row"><span class="fbm-att-ic">'+VID_IC+'</span>'
-    +       '<div class="fbm-att-tx"><div class="fbm-att-l"><span class="fbm-att-lt">Add your recording</span><span class="fbm-req">Required</span></div>'
-    +       '<div class="fbm-att-m">A video of you playing, whole piece or just the passage that is bugging you</div></div></div>'
-    +     '<div class="fbm-att-acts">'
-    +       '<button type="button" class="fbm-ghost fbm-ghost-green" onclick="document.getElementById(\'tc-fi-vid-'+k+'\').click()">'+UP_IC+' Upload a video</button>'
-    +     '</div>'
-    +     '<input type="file" id="tc-fi-vid-'+k+'" accept="video/*" style="display:none" onchange="tcHandleVideo(this,\''+k+'\')">'
-    +   '</div>'
-
-    +   '<div class="fbm-score" id="fb-score-block">'
-    +     '<div class="fbm-score-head"><span class="fbm-score-ic">'+SCORE_IC+'</span><span class="fbm-score-l">Add your score</span><span class="fbm-rec-amber">Recommended</span></div>'
-    +     '<div class="fbm-score-m">If you\'ve been working from sheet music, add it and Matt can mark it up in your feedback. If you don\'t have one, he\'ll add it where it helps.</div>'
-    +     '<button type="button" class="fbm-score-btn" onclick="document.getElementById(\'tc-fi-score-'+k+'\').click()">'+UP_IC+' <span class="fbm-score-btn-t">Add your score</span></button>'
-    +     '<input type="file" id="tc-fi-score-'+k+'" accept=".pdf,image/*" multiple style="display:none" onchange="fbScorePick(this,\''+k+'\')">'
-    +   '</div>'
-
-    +   '<div class="fbm-preview" id="inline-media-preview-'+k+'"></div>'
-
-    +   '<div class="fbm-field"><label class="fbm-lab" for="f-piece">Which piece are you playing?</label>'
-    +     '<input class="fbm-input" id="f-piece" placeholder="e.g. Clair de Lune, or the passage from bar 12"></div>'
-
-    +   '<div class="fbm-field"><label class="fbm-lab" for="f-note">Anything you\'d like Matt to focus on? <span class="fbm-opt">optional</span></label>'
-    +     '<textarea class="fbm-input fbm-ta" id="f-note" rows="2" oninput="_taGrow(this)" placeholder="e.g. the left hand rushes in the middle section, and I\'m not sure about the pedalling near the end."></textarea></div>'
-
-    +   '<button class="aq-trigger fbm-trigger" onclick="aqOpenSheet()"><span class="eye">'+AQ_EYE+'</span><span class="fbm-trigger-tx"><span class="aq-trigger-t">What Matt sees</span><span class="aq-trigger-s">Your record and past recordings</span></span><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 15l-6-6-6 6"/></svg></button>'
-
-    +   '<button class="fbm-send" id="f-send" onclick="submitFeedback()">Send to Matt '+SEND_IC+'</button>'
-    +   '</div></section>'
-    +   '<aside class="aq-ctx-col"><div class="aq-hist" id="aq-hist-host"></div><div class="aq-ctx" id="aq-ctx-host">'+aqContextLoading()+'</div></aside>'
-    + '</div>'
-    + '<div class="aq-sheet-ov" id="aq-sheet" onclick="if(event.target===this)aqCloseSheet()"><div class="aq-sheet"><div class="aq-grab"></div><div class="aq-sheet-body"><div class="aq-hist" id="aq-sheet-hist" style="max-height:none;overflow:visible;margin-bottom:14px"></div><div id="aq-sheet-ctx">'+aqContextLoading()+'</div></div></div></div>'
-    + '</div>';
-  fillAqContext(null, null, 'recording');
-  fillFbHistory();
-  // Reflect what's attached on the blocks, so the required recording reads as satisfied.
-  (function(){ const prev=document.getElementById('inline-media-preview-'+k); fbRefreshAttachState(); if(prev && window.MutationObserver){ new MutationObserver(fbRefreshAttachState).observe(prev, {childList:true, subtree:true}); } })();
-}
-// Keep the attach buttons in sync with what's staged: the recording button flips to a
-// satisfied state once a video is in, the score button once a PDF or photo is added.
-function fbRefreshAttachState(){
-  const staged = (window.Comments && Comments.readMedia) ? Comments.readMedia('fbsubmit') : [];
-  const hasVid = staged.some(function(m){ return m.type==='mux'; });
-  const hasScore = staged.some(function(m){ return m.type==='file' || m.type==='image'; });
-  const txt=function(sel, s){ const el=document.querySelector(sel); if(el) el.textContent=s; };
-  const rec=document.getElementById('fb-rec-block');
-  if(rec){ rec.classList.toggle('done', hasVid);
-    txt('#fb-rec-block .fbm-att-lt', hasVid?'Recording added':'Add your recording');
-    txt('#fb-rec-block .fbm-att-m', hasVid?'Your video is attached below. Upload again to replace it.':'A video of you playing, whole piece or just the passage that is bugging you');
-    const req=rec.querySelector('.fbm-req'); if(req) req.hidden=hasVid;
-  }
-  const sc=document.getElementById('fb-score-block');
-  if(sc){ sc.classList.toggle('done', hasScore);
-    txt('#fb-score-block .fbm-score-l', hasScore?'Score added':'Add your score');
-    txt('#fb-score-block .fbm-score-btn-t', hasScore?'Replace your score':'Add your score');
-  }
-}
-// The score entry accepts a PDF or a photo; route each by type to the right handler.
-function fbScorePick(input, key){
-  const f = input.files && input.files[0]; if(!f) return;
-  if((f.type||'').indexOf('image/')===0) tcHandleImage(input, key); else tcHandleFile(input, key);
-}
-async function submitFeedback(){ if(_gfix){ showToast('Gallery preview — nothing was sent.'); return; }
-  const note = ((document.getElementById('f-note')||{}).value||'').trim();
-  const piece = ((document.getElementById('f-piece')||{}).value||'').trim();
-  // This is feedback on a recording, so a FINISHED video is required (a score or
-  // photo alone isn't enough), and we never submit while one is still uploading.
-  const staged = (window.Comments && Comments.readMedia) ? Comments.readMedia('fbsubmit') : [];
-  const vid = staged.find(function(m){ return m.type==='mux'; });
-  if(!vid){ showToast('Add your recording (a video) so Matt has something to watch back.', 3800); return; }
-  if(vid._uploading){ showToast('Your video is still uploading. Give it a moment, then send.', 3800); return; }
-  if(vid._error || !vid.playbackId){ showToast('Your video didn\'t finish uploading. Remove it and add it again.', 4200); return; }
-  if(!await confirmSpend('feedback')) return;
-  const btn = document.getElementById('f-send'); if(btn){ btn.disabled=true; }
-  let media = [];
-  try{ if(window.Comments) media = await Comments.uploadMedia('fbsubmit'); }
-  catch(e){ showToast(e && e.message ? e.message : 'An attachment is still uploading.', 3800); if(btn) btn.disabled=false; return; }
-  const body = { piece:piece, note:note }; if(media && media.length) body.media = media;
-  const { data, error } = await spend('feedback', body);
-  if(error){ showToast(/insufficient/i.test(error.message||'')?'You do not have enough credits.':'Could not send. Please try again.', 3800); if(btn) btn.disabled=false; return; }
-  try{ if(window.Comments) Comments.clearState('fbsubmit'); }catch(_){}
-  const id = data && (Array.isArray(data)?(data[0]&&data[0].request_id):data.request_id);
-  showToast('Sent to Matt. You\'ll get a notification when your feedback is ready.');
-  if(id) go({ flow:'feedback', req:id }); else go({});
-}
-
-// ── Feedback: thread dispatcher, owner editor, clipper, deliverable ──────────────
-function _fmtTime(sec){ sec=Math.max(0,Math.floor(sec||0)); const m=Math.floor(sec/60), s=sec%60; return m+':'+(s<10?'0':'')+s; }
-function _fbMedia(r){ const m=Array.isArray(r&&r.body&&r.body.media)?r.body.media:[]; return { all:m, video:m.find(x=>x.type==='mux')||null, score:m.find(x=>x.type==='file'||x.type==='image')||null }; }
-// Render the score for reading: a PDF embedded in an iframe, an image inline,
-// anything else as a download link.
-function fbScoreView(score){
-  if(!score) return '';
-  const url=score.url||score._localUrl||''; const name=score.name||url;
-  const isImg = score.type==='image' || /\.(png|jpe?g|gif|webp|bmp)($|\?)/i.test(name);
-  const isPdf = /\.pdf($|\?)/i.test(name) || score.mime==='application/pdf';
-  if(isPdf) return '<div class="fb-scoreview"><iframe src="'+escHtml(url)+'#toolbar=0&navpanes=0" title="Score" loading="lazy"></iframe></div>';
-  if(isImg) return '<div class="fb-scoreview"><img src="'+escHtml(url)+'" alt="Score"></div>';
-  return '<div class="fb-media">'+aqMedia([score])+'</div>';
-}
-let _fbVideoId=null, _fbScore=null, _fbClipSel=null, _fbRange=null, _fbClipShown=false;
-const FB_TS_SVG='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 8v4l3 2"/></svg>';
-const FB_PLAY='<svg class="fb-play" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>';
-const FB_CITE_SVG='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 2h9l5 5v13a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1z"/><path d="M14 2v6h6"/></svg>';
-const FB_CLIP_SVG='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7V4h3M20 7V4h-3M4 17v3h3M20 17v3h-3"/><rect x="8" y="8" width="8" height="8" rx="1"/></svg>';
-const FB_SCOREADD_SVG='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M12 12.5v5M9.5 15h5"/></svg>';
-
-async function renderFeedbackThread(view, reqId){
-  document.body.classList.add('ask-flow');   // before the await, so the header never flashes
-  const r = await getRequest(reqId);
-  if(!r){ view.innerHTML = '<div class="aq-flow"><button class="aq-x" aria-label="Close" onclick="go({})">'+AQ_X+'</button><div class="fb-wrap"><div class="fb-in"><div class="aq-empty" style="margin-top:40px">That could not be loaded.</div></div></div></div>'; return; }
-  if(r.kind!=='feedback'){ return r.kind==='question' ? go({ flow:'question', req:reqId }) : renderThread(view, reqId, r.kind); }
-  const own = String(r.email||'').toLowerCase()===String(myEmail||'').toLowerCase();
-  const owner = ownerActive() || (isOwner() && !own);
-  _aqSendAsOwner = owner;
-  if(r.status==='delivered' || r.status==='cancelled') return renderFeedbackDeliverable(view, r, owner, own);
-  if(owner) return renderFeedbackEditor(view, r);
-  return renderFeedbackWaiting(view, r);
-}
-
-function renderFeedbackWaiting(view, r){
-  const fm=_fbMedia(r);
-  const vidId = fm.video? (fm.video.playbackId||fm.video.playback_id) : null;
-  const scoreZone = fm.score ? frScoreZone(fm.score, 'Your sheet music') : '';
-  // The feedback area shows skeleton bars (nothing written yet). The whole room is
-  // blurred, and the status floats over the top.
-  const skeleton = '<div class="fr-page"><div class="fr-feedlabel">From Matt</div><div class="fr-skel">'
-    + '<div class="sk sk-line w1"></div><div class="sk sk-line w2"></div><div class="sk sk-line w1"></div><div class="sk sk-line w3"></div>'
-    + '<div class="sk sk-block"></div>'
-    + '<div class="sk sk-line w2"></div><div class="sk sk-line w1"></div><div class="sk sk-line w4"></div>'
-    + '</div></div>';
-  const overlay = '<div class="fr-wait-overlay"><div class="fr-wait">'
-    + '<div class="fr-wait-badge"><span class="fr-wait-dot"></span>In review</div>'
-    + '<div class="fr-wait-h">Matt is writing your feedback</div>'
-    + '<div class="fr-wait-s">It appears here, the moment it\'s ready. You\'ll get a notification when it is.</div>'
-    + (r.status==='open'? '<div style="margin-top:22px"><button class="aq-withdraw" onclick="cancelRequest(\''+r.id+'\',true,\'recording\')">Withdraw and refund</button></div>':'')
-    + '</div></div>';
-  view.innerHTML = '<div class="aq-flow">'
-    + '<div class="fr" data-score="'+(scoreZone?'has':'none')+'">'
-    +   '<header class="fr-bar">'
-    +     '<button class="fr-ic" aria-label="Back" onclick="go({flow:\'feedback\'})">'+FR_BACK+'</button>'
-    +     '<div class="fr-id"><div class="fr-eyb">Feedback on a recording</div>'+(r.body&&r.body.piece?'<div class="fr-piece">'+escHtml(r.body.piece)+'</div>':'')+'</div>'
-    +     '<div class="fr-spacer"></div>'
-    +     '<div class="fr-meta-bar"><span class="fr-pill lock">'+FR_LOCK+'Private</span><span class="fr-pill gold">'+fmt(r.cost)+' held</span></div>'
-    +     '<button class="fr-ic" aria-label="Close" onclick="go({})">'+AQ_X+'</button>'
-    +   '</header>'
-    +   '<div class="fr-stage">'
-    +     '<div class="fr-main fr-blur">'
-    +       '<div class="fr-left"><div class="fr-scroll">'+frRecZone(vidId)+skeleton+'</div></div>'
-    +       scoreZone
-    +     '</div>'
-    +     overlay
-    +   '</div>'
-    + '</div>'
-    + '<div class="fr-loading"><div class="fr-loading-in"><div class="fr-spin"></div><div class="fr-loading-t">Loading your feedback…</div></div></div>'
-    + '</div>';
-  var rm=document.getElementById('fr-recmeta'); if(rm){ rm.innerHTML='<b>Matt is reviewing</b> · '+fmt(r.cost)+' credits held'; }
-  frRevealOnReady();
-}
-// The member's score panel: a full page on the right on desktop, collapsing to a
-// tappable "view sheet music" link on mobile. Shared by the waiting + delivered views.
-function fbScorePanelHtml(score, label){
-  if(!score) return '';
-  return '<div class="fb-dv-right">'
-    + '<button class="fb-sc-toggle" onclick="this.closest(\'.fb-dv-right\').classList.toggle(\'open\')"><span>'+escHtml(label||'Sheet music')+'</span><svg class="fb-sc-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></button>'
-    + '<div class="fb-dv-score">'+fbScoreView(score)+'</div>'
-    + '</div>';
-}
-
-// ── Feedback room (immersive member view): shared pieces for waiting + delivered ──
-const FR_SHEET_ICON='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h11a3 3 0 0 1 3 3v11M4 5v14h11M4 5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h11M8 9h6M8 13h6"/></svg>';
-const FR_CHEV='<svg class="fr-score-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>';
-const FR_LOCK='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="10" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>';
-const FR_CHECK='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>';
+// Drawn by /ask-feedback.js, on the same terms as the question above: it is handed
+// everything it shows and does. The recording goes to Mux, everything else to storage.
 const FR_BACK='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>';
-function _frDate(s){ if(!s) return ''; try{ return new Date(s).toLocaleDateString(undefined,{day:'numeric',month:'short'}); }catch(_){ return ''; } }
-function frScoreZone(score, label, inDock){
-  if(!score) return '';
-  const url=score.url||score._localUrl||''; const name=score.name||url;
-  const isImg = score.type==='image' || /\.(png|jpe?g|gif|webp|bmp)($|\?)/i.test(name);
-  const isPdf = !isImg && (/\.pdf($|\?)/i.test(name) || score.mime==='application/pdf');
-  let inner;
-  if(isImg)      inner='<img src="'+escHtml(url)+'" alt="Score">';
-  else if(isPdf) inner='<div class="fr-pdf" data-pdf="'+escHtml(url)+'"><div class="fr-pdf-wait">Loading the score…</div></div>';
-  else           inner=aqMedia([score]);   // e.g. musicxml: a download link
-  const FAB_SHEET='<svg class="sheet" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h3.5"/></svg>';
-  const FAB_CHEV='<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 15l-6-6-6 6"/></svg>';
-  // Desktop: the score fills the right of the room. Mobile: a floating control pulls it
-  // up from the bottom as a sheet you scroll. One markup serves both.
-  // inDock: the composer dock carries the "Your sheet music" trigger (above the
-  // composer), so the floating bottom pill is omitted and the composer stays flush.
-  _frZoom=1; _frBindZoom();   // reset zoom per view; attach wheel/pinch once
-  const zoomBar = (isImg||isPdf) ? '<div class="fr-zoom"><button class="fr-zb" onclick="frZoom(-1)" aria-label="Zoom out">−</button><button class="fr-zb fr-zlvl" onclick="frZoomFit()" title="Fit to width">100%</button><button class="fr-zb" onclick="frZoom(1)" aria-label="Zoom in">+</button></div>' : '';
-  return (inDock ? '' : '<button class="fr-score-fab" onclick="frToggleScore(true)">'+FAB_SHEET+escHtml(label||'Sheet music')+FAB_CHEV+'</button>')
-    + '<div class="fr-score-scrim" onclick="frToggleScore(false)"></div>'
-    + '<div class="fr-score" id="fr-score">'
-    +   '<div class="fr-score-grab" onclick="frToggleScore(false)"></div>'
-    +   '<div class="fr-score-wrap"><div class="fr-sheet">'+inner+'</div></div>'
-    +   zoomBar
-    + '</div>';
-}
-function frToggleScore(open){
-  var e=document.getElementById('fr-score'); if(!e) return;
-  var isOpen = (open===undefined) ? !e.classList.contains('open') : !!open;
-  e.classList.toggle('open', isOpen);
-  document.body.classList.toggle('fr-sheet-open', isOpen);
-  if(isOpen) setTimeout(function(){ window.dispatchEvent(new Event('resize')); }, 60);   // redraw the PDF at full width
-}
-// ── Score viewer zoom/pan ────────────────────────────────────────────────────────
-// Zoom widens the page (--fr-z) so the wrap scrolls in both directions (pan). A PDF
-// re-renders crisply at the new width via the resize listener; images scale with it.
-let _frZoom=1, _frZoomBound=false, _frZoomRedraw=null;
-function _frApplyZoom(){
-  const s=document.getElementById('fr-score'); if(s) s.style.setProperty('--fr-z', _frZoom);
-  const l=document.querySelector('.fr-zlvl'); if(l) l.textContent=Math.round(_frZoom*100)+'%';
-  clearTimeout(_frZoomRedraw); _frZoomRedraw=setTimeout(function(){ window.dispatchEvent(new Event('resize')); }, 150);
-}
-function frZoom(dir){ _frZoom=Math.min(4, Math.max(0.5, Math.round((_frZoom + dir*0.25)*100)/100)); _frApplyZoom(); }
-function frZoomFit(){ _frZoom=1; _frApplyZoom(); }
-function _frBindZoom(){
-  if(_frZoomBound) return; _frZoomBound=true;
-  // Ctrl/Cmd + wheel zooms; a plain wheel scrolls (pans) as normal.
-  document.addEventListener('wheel', function(e){
-    const w=e.target&&e.target.closest&&e.target.closest('.fr-score-wrap'); if(!w) return;
-    if(e.ctrlKey||e.metaKey){ e.preventDefault(); frZoom(e.deltaY<0?1:-1); }
-  }, { passive:false });
-  // Pinch to zoom on touch.
-  let d0=null, z0=1;
-  const dist=function(t){ return Math.hypot(t[0].clientX-t[1].clientX, t[0].clientY-t[1].clientY); };
-  document.addEventListener('touchstart', function(e){ if(e.touches.length===2 && e.target.closest && e.target.closest('.fr-score-wrap')){ d0=dist(e.touches); z0=_frZoom; } }, { passive:true });
-  document.addEventListener('touchmove', function(e){ if(d0!=null && e.touches.length===2){ e.preventDefault(); _frZoom=Math.min(4, Math.max(0.5, Math.round(z0*(dist(e.touches)/d0)*100)/100)); _frApplyZoom(); } }, { passive:false });
-  document.addEventListener('touchend', function(e){ if(e.touches.length<2) d0=null; }, { passive:true });
-  // Click-and-drag to pan the page, like grabbing it in a PDF viewer.
-  let pan=null;
-  document.addEventListener('mousedown', function(e){
-    if(e.button!==0) return;
-    const w=e.target&&e.target.closest&&e.target.closest('.fr-score-wrap'); if(!w) return;
-    if(e.target.closest('.fr-zoom')) return;
-    pan={ w:w, x:e.clientX, y:e.clientY, l:w.scrollLeft, t:w.scrollTop }; w.classList.add('grabbing'); e.preventDefault();
-  });
-  document.addEventListener('mousemove', function(e){ if(!pan) return; pan.w.scrollLeft=pan.l-(e.clientX-pan.x); pan.w.scrollTop=pan.t-(e.clientY-pan.y); });
-  const endPan=function(){ if(pan){ pan.w.classList.remove('grabbing'); pan=null; } };
-  document.addEventListener('mouseup', endPan); document.addEventListener('mouseleave', endPan);
-}
-// Hold the full-page loader until the score (PDF pages / image) has rendered, so the
-// room appears complete rather than the PDF painting in on its own afterwards.
-function frRevealOnReady(){
-  var loader=document.querySelector('.fr-loading');
-  var hide=function(){ if(!loader) return; var l=loader; loader=null; l.classList.add('gone'); setTimeout(function(){ if(l.parentNode) l.remove(); }, 420); };
-  var fallback=setTimeout(hide, 9000);
-  var waits=[ Promise.resolve(frMountScore()).catch(function(){}) ];
-  var img=document.querySelector('.fr-sheet > img');
-  if(img && !img.complete){ waits.push(new Promise(function(res){ img.onload=res; img.onerror=res; })); }
-  Promise.all(waits).then(function(){ clearTimeout(fallback); requestAnimationFrame(hide); });
-}
-// Render the score PDF with PDF.js so it fits the panel width and re-fits on resize,
-// instead of an <iframe> whose built-in viewer ignores the container size.
-let _frPdfCleanup=null;
-async function frMountScore(){
-  if(_frPdfCleanup){ try{ _frPdfCleanup(); }catch(_){}; _frPdfCleanup=null; }
-  const host=document.querySelector('.fr-pdf'); if(!host) return;
-  const url=host.getAttribute('data-pdf'); if(!url) return;
-  let pdf;
-  try{
-    const pdfjs=await import('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.0.379/pdf.min.mjs');
-    pdfjs.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.0.379/pdf.worker.min.mjs';
-    pdf=await pdfjs.getDocument(url).promise;
-  }catch(e){ host.innerHTML='<div class="fr-pdf-wait">Could not open the score. <a href="'+escHtml(url)+'" target="_blank" rel="noopener" style="color:#3a6">Open it in a new tab</a>.</div>'; return; }
-  let token=0;
-  const draw=async function(){
-    if(!document.body.contains(host)) return;
-    const w=Math.floor(host.clientWidth); if(w<20) return;
-    const my=++token; const dpr=Math.min(2, window.devicePixelRatio||1);
-    const frag=document.createDocumentFragment();
-    for(let i=1;i<=pdf.numPages;i++){
-      const page=await pdf.getPage(i);
-      if(my!==token) return;                       // a newer resize superseded this pass
-      const base=page.getViewport({scale:1});
-      const vp=page.getViewport({scale:(w/base.width)*dpr});
-      const c=document.createElement('canvas'); c.width=vp.width; c.height=vp.height;
-      c.className='fr-pdf-page'; c.style.width='100%'; c.style.display='block';
-      await page.render({canvasContext:c.getContext('2d'), viewport:vp}).promise;
-      if(my!==token) return;
-      frag.appendChild(c);
-    }
-    if(my!==token) return;
-    host.innerHTML=''; host.appendChild(frag);
-  };
-  await draw();
-  let t; const onResize=function(){ clearTimeout(t); t=setTimeout(draw, 180); };
-  window.addEventListener('resize', onResize);
-  _frPdfCleanup=function(){ window.removeEventListener('resize', onResize); };
-}
-function frAvatar(url, initial){ return url ? '<img class="fr-av" src="'+escHtml(url)+'" alt="">' : '<span class="fr-av">'+escHtml(initial||'?')+'</span>'; }
-function frRecZone(vidId){
-  return '<div class="fr-rec">'
-    + (vidId ? '<div class="fr-frame"><mux-player id="fb-rec" playback-id="'+escHtml(vidId)+'" controls stream-type="on-demand"></mux-player></div>'
-             : '<div class="fr-rec-empty">No recording was attached</div>')
-    + '<div class="fr-recmeta" id="fr-recmeta"></div></div>';
-}
-
-function renderFeedbackEditor(view, r){
-  const fm=_fbMedia(r); _fbScore=fm.score; _fbcReqId=r.id;
-  const who=escHtml((r.email||'').split('@')[0]||'them');
-  try{ if(window.Comments) Comments.clearState('fbref'); }catch(_){}
-  const vid=fm.video? (fm.video.playbackId||fm.video.playback_id) : null;
-  _fbVideoId=vid;
-  // Seed the writing page from a held draft, else start empty. Same lit room as the
-  // member sees, but the feedback canvas is editable and the score is here to clip from.
-  const _fbDraft = fbDraftLoad(r.id);
-  if(_fbDraft) fbDocReset({ points:_fbDraft.points });
-  else if(r.response && r.response.points && Array.isArray(r.response.points)) fbDocReset({ points:r.response.points });
-  else fbDocReset(null);
-  const scoreZone = fm.score ? frScoreZone(fm.score, 'Their score') : '';
-  const askNote = (r.body&&r.body.note)? '<div class="fr-ask-note"><b>They asked you to look at:</b> '+escHtml(r.body.note)+'</div>' : '';
-  // The score tool is state-aware: with a score (member's or one Matt adds) it clips
-  // a passage; with none it adds a score first (then becomes "Clip score").
-  const hasScore = !!fm.score;
-  const tools = '<div class="fr-edit-tools">'
-    + '<button class="fr-tool" onclick="fbPtAdd()">'+FB_TEXT_SVG+'Text</button>'
-    + '<button class="fr-tool" id="fb-score-tool" onclick="fbOpenClipper()">'+(hasScore?(FB_CLIP_SVG+'Clip score'):(FB_SCOREADD_SVG+'Add a score'))+'</button>'
-    + '<button class="fr-tool" onclick="fbPtInsertTs()">'+FB_TS_SVG+'Timestamp</button>'
-    + '</div>';
-  const refs = '<div class="fr-refs"><div class="fr-refs-h">Reference material <span>optional, shown beneath your feedback</span></div><div id="inline-media-preview-fbref"></div>'
-    + (window.Comments&&Comments.toolbarHtml? Comments.toolbarHtml('fbref') : '') + '</div>';
-  view.innerHTML = '<div class="aq-flow">'
-    + '<div class="fr fr-edit" data-score="'+(scoreZone?'has':'none')+'">'
-    +   '<header class="fr-bar">'
-    +     '<button class="fr-ic" aria-label="Back to recordings" onclick="go({flow:\'feedback\'})">'+FR_BACK+'</button>'
-    +     '<div class="fr-id"><div class="fr-eyb">Editing feedback</div><div class="fr-piece">'+who+(r.body&&r.body.piece?' · '+escHtml(r.body.piece):'')+'</div></div>'
-    +     '<div class="fr-spacer"></div>'
-    +     '<button class="fr-decline" onclick="cancelRequest(\''+r.id+'\',false)">Decline</button>'
-    +     '<button class="fr-deliver" id="fb-deliver" onclick="fbDeliver(\''+r.id+'\')">Deliver</button>'
-    +     '<button class="fr-ic" aria-label="Close" onclick="go({})">'+AQ_X+'</button>'
-    +   '</header>'
-    +   '<div class="fr-main">'
-    +     '<div class="fr-left"><div class="fr-scroll">'
-    +       frRecZone(vid)
-    +       askNote
-    +       tools
-    +       '<div class="fr-page"><div class="fb-doc" id="fb-doc"></div></div>'
-    +       refs
-    +     '</div></div>'
-    +     scoreZone
-    +   '</div>'
-    + '</div>'
-    + '<input type="file" id="fb-attach-score" accept=".pdf,image/*" style="display:none" onchange="fbAttachScore(this)">'
-    + '<div class="fb-clip-ov" id="fb-clipper"></div>'
-    + '<div class="fr-loading"><div class="fr-loading-in"><div class="fr-spin"></div><div class="fr-loading-t">Opening the editor…</div></div></div>'
-    + '</div>';
-  fbDocRender(true);
-  if(_fbDraft) showToast('Restored your unsaved draft.', 3200);
-  frRevealOnReady();
-}
-// Keep the editor's caret so a toolbar insert (timestamp / clip / cite) lands
-// where the owner was typing, even after clicking a button outside the editor.
-function fbInitEditor(){
-  const ed=document.getElementById('fb-ed'); if(!ed) return;
-  const save=function(){ const s=window.getSelection(); if(s && s.rangeCount && ed.contains(s.anchorNode)) _fbRange=s.getRangeAt(0).cloneRange(); };
-  ed.addEventListener('keyup',save); ed.addEventListener('mouseup',save); ed.addEventListener('input',save);
-  _fbRange=null;
-}
-
-// ── Feedback canvas: a free page. Matt drops text blocks, score clips and video
-// timestamps anywhere, drags them, resizes them. Stored as positioned elements
-// in a fixed design-width coordinate space and scaled to fit when read. ────────
-const FB_TEXT_SVG='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7V5h16v2"/><path d="M12 5v14"/><path d="M9 19h6"/></svg>';
-// Design-width coordinate space. Everything is stored at this width and scaled to
-// fit the writing area, so the owner's page and the member's page look identical.
-const FBC_W=680;
-const FBC_GRID=24;   // matches the dot grid; everything snaps to it
-function fbcSnap(v){ return Math.round((v||0)/FBC_GRID)*FBC_GRID; }
-let _fbc={w:FBC_W,els:[]}, _fbcId=0, _fbcEditable=false, _fbcReqId=null, _fbcSel=null, _fbcScale=1;
-function fbcReset(state){
-  if(state && Array.isArray(state.els)){ _fbc={ w:state.w||FBC_W, els:state.els.filter(function(e){return e && e.type!=='video';}).map(function(e){return Object.assign({},e);}) }; }
-  else { _fbc={ w:FBC_W, els:[] }; }
-  _fbcId=0; _fbc.els.forEach(function(e){ const n=parseInt(String(e.id||'').replace(/\D/g,''),10); if(n>_fbcId)_fbcId=n; });
-}
-function _fbcNewId(){ return 'e'+(++_fbcId); }
-// Drop new elements near the top-left of the current viewport of the page, nudged
-// so repeats don't land exactly on top of each other.
-function fbcAdd(el){
-  const n=_fbc.els.length;
-  if(_fbcFlow()){
-    // Narrow (reading-flow) mode: the canvas is a single column, so a new element
-    // simply lands at the bottom of the flow, below everything already placed.
-    let maxY=0; _fbc.els.forEach(function(e){ maxY=Math.max(maxY,(e.y||0)); });
-    if(el.y==null) el.y=fbcSnap(maxY+(n?48:24));
-    if(el.x==null) el.x=24;
-  } else {
-    const page=document.getElementById('fb-st-page')||document.getElementById('fbc');
-    const vx = page ? Math.round((page.scrollLeft||0)/(_fbcScale||1)) : 0;
-    const vy = page ? Math.round((page.scrollTop||0)/(_fbcScale||1)) : 0;
-    if(el.x==null) el.x=fbcSnap(Math.min(_fbc.w-120, vx+24+(n%4)*24));
-    if(el.y==null) el.y=fbcSnap(vy+24+(n%6)*24);
-  }
-  el.id=_fbcNewId(); _fbc.els.push(el); fbcRender(true); _fbcSelect(el.id); return el.id;
-}
-function fbcAddText(){ const id=fbcAdd({type:'text', w:300, text:''}); const node=document.querySelector('.fbc-el[data-id="'+id+'"] .fbc-text'); if(node){ node.focus(); } }
-function fbcAddClip(url){ fbcAdd({type:'clip', w:260, url:url}); }
-function fbcVideoEl(){ return document.getElementById('fb-rec') || document.querySelector('.fb-st-rec mux-player, .fb-st-rec video'); }
-function fbcVideoTime(){ const v=fbcVideoEl(); if(!v) return 0; const t=v.currentTime; return (typeof t==='number'&&isFinite(t))? Math.floor(t):0; }
-function fbcAddTs(){ if(!fbcVideoEl()){ showToast('There is no recording to timestamp.', 3000); return; } fbcAdd({type:'ts', sec:fbcVideoTime()}); }
-function fbcDel(id){ _fbc.els=_fbc.els.filter(function(e){return e.id!==id;}); if(_fbcSel===id)_fbcSel=null; fbcRender(true); }
-function _fbcSelect(id){ _fbcSel=id; Array.prototype.forEach.call(document.querySelectorAll('.fbc-el'), function(el){ el.classList.toggle('sel', el.dataset.id===id); }); }
-function _fbcTextHtml(t){ return escHtml(t||'').replace(/\n/g,'<br>'); }
-// Below this column width the 680px board can't be shown at a readable size, so the
-// canvas reflows into a single reading column instead of zooming the whole thing down.
-const FBC_NARROW=560;
-function _fbcFlow(){
-  const c=document.getElementById('fbc'); const stage=c&&c.parentElement; const col=stage&&stage.parentElement;
-  return !!(col && col.clientWidth < FBC_NARROW);
-}
-function fbcElHtml(el, editable, flow){
-  // Clamp against the canvas width so nothing can sit (or have been authored) past the right edge.
-  const w = Math.min(el.w||240, _fbc.w);
-  const x = Math.max(0, Math.min(el.x||0, _fbc.w - (el.type==='ts'?120:w)));
-  let style='';
-  if(!flow){ style='left:'+x+'px;top:'+(el.y||0)+'px;'+(el.type!=='ts'?'width:'+w+'px;':''); }
-  const grip = (editable && !flow) ? '<div class="fbc-grip" data-grab="1"><span class="fbc-dots"></span><button class="fbc-rm" data-del="1" aria-label="Remove">'+AQ_X+'</button></div>' : '';
-  const rmFlow = (editable && flow) ? '<button class="fbc-rm fbc-rm-flow" data-del="1" aria-label="Remove">'+AQ_X+'</button>' : '';
-  const rz   = (editable && !flow && el.type!=='ts') ? '<div class="fbc-rz" data-rz="1" title="Drag to resize"></div>' : '';
-  if(el.type==='clip'){
-    return '<div class="fbc-el fbc-clip'+(el.id===_fbcSel?' sel':'')+'" data-id="'+el.id+'" data-type="clip"'+(style?' style="'+style+'"':'')+'>'
-      + grip + rmFlow
-      + '<img src="'+escHtml(el.url||'')+'" alt="score excerpt" draggable="false"'+((editable&&!flow)?' data-grab="1"':' onclick="fbZoomClip(this.src)"')+'>'
-      + rz + '</div>';
-  }
-  if(el.type==='ts'){
-    return '<div class="fbc-el fbc-ts'+(el.id===_fbcSel?' sel':'')+'" data-id="'+el.id+'" data-type="ts"'+(style?' style="'+style+'"':'')+((editable&&!flow)?' data-grab="1"':'')+'>'
-      + (editable?'<button class="fbc-rm fbc-rm-ts" data-del="1" aria-label="Remove">'+AQ_X+'</button>':'')
-      + '<button class="fbc-tschip"'+(editable?' tabindex="-1"':' onclick="fbSeek('+(+el.sec||0)+')"')+'>'+FB_PLAY+' '+_fmtTime(el.sec)+'</button>'
-      + '</div>';
-  }
-  // text
-  return '<div class="fbc-el fbc-text-el'+(el.id===_fbcSel?' sel':'')+'" data-id="'+el.id+'" data-type="text"'+(style?' style="'+style+'"':'')+'>'
-    + grip + rmFlow
-    + '<div class="fbc-text"'+(editable?' contenteditable="true" data-ph="Write here…"':'')+'>'+_fbcTextHtml(el.text)+'</div>'
-    + rz + '</div>';
-}
-function fbcRender(editable){
-  _fbcEditable=!!editable;
-  const c=document.getElementById('fbc'); if(!c) return;
-  const flow=_fbcFlow();
-  c.classList.toggle('ro', !editable);
-  c.classList.toggle('flow', flow);
-  // In flow mode the board becomes a reading column in the author's own placement order.
-  const els = flow ? _fbc.els.slice().sort(function(a,b){ return (a.y||0)-(b.y||0) || (a.x||0)-(b.x||0); }) : _fbc.els;
-  c.innerHTML=els.map(function(e){ return fbcElHtml(e, editable, flow); }).join('')
-    + (editable && !_fbc.els.length ? '<div class="fbc-hint">Your feedback page. Use <b>Text</b> to start writing, <b>Clip score</b> to drop in a passage, <b>Timestamp</b> to mark a moment. Drag anything where you want it.</div>' : '');
-  if(editable) fbcBind();
-  fbcGrow();
-}
-// Mode-aware sizing. In the wide board the page height follows the lowest element and
-// the whole thing is scaled to fit its column; in flow mode nothing is scaled and the
-// column simply grows with its content. A resize that crosses the threshold re-renders.
-function fbcGrow(){
-  const c=document.getElementById('fbc'); if(!c) return;
-  const stage=c.parentElement; const col=stage?stage.parentElement:null; if(!stage||!col) return;
-  const flow=_fbcFlow();
-  if(c.classList.contains('flow')!==flow){ fbcRender(_fbcEditable); return; }
-  if(flow){
-    _fbcScale=1;
-    c.style.transform='none'; c.style.transformOrigin='top left';
-    c.style.width='100%'; c.style.height='auto';
-    stage.style.width='100%'; stage.style.height='auto';
-    return;
-  }
-  const page=c.closest('.fb-st-page, .fb-dv-page, .fr-page'); const minH = page ? Math.max(340, (page.clientHeight||360)-40) : 340;
-  let maxB=0; _fbc.els.forEach(function(e){ const nd=c.querySelector('.fbc-el[data-id="'+e.id+'"]'); const h=nd?nd.offsetHeight:48; maxB=Math.max(maxB,(e.y||0)+h); });
-  const natH=Math.max(minH, maxB+90);
-  c.style.width=_fbc.w+'px';
-  c.style.height=natH+'px';
-  fbcScale(natH);
-}
-function fbcScale(natH){
-  const c=document.getElementById('fbc'); if(!c) return;
-  if(c.classList.contains('flow')) return;   // flow mode never zooms
-  const stage=c.parentElement; const col=stage?stage.parentElement:null; if(!stage||!col) return;
-  natH = natH || c.offsetHeight;
-  const avail=col.clientWidth - 4;
-  const s=Math.min(1, avail/_fbc.w); _fbcScale=s;
-  c.style.transformOrigin='top left';
-  c.style.transform = s<1 ? ('scale('+s+')') : 'none';
-  stage.style.width=Math.round(_fbc.w*s)+'px';
-  stage.style.height=Math.round(natH*s)+'px';
-}
-function fbcBind(){
-  const c=document.getElementById('fbc'); if(!c) return;
-  c.onpointerdown=function(e){
-    const node=e.target.closest('.fbc-el'); if(!node){ _fbcSelect(null); return; }
-    const id=node.dataset.id;
-    if(e.target.closest('[data-del]')){ e.preventDefault(); fbcDel(id); return; }
-    if(e.target.closest('[data-rz]')){ e.preventDefault(); _fbcSelect(id); fbcResize(e, id, node, e.target.closest('[data-rz]')); return; }
-    const grab=e.target.closest('[data-grab]');
-    if(grab){ _fbcSelect(id); fbcDrag(e, id, node, grab); return; }
-    _fbcSelect(id);   // text body: select, and let the caret land for editing
-  };
-  Array.prototype.forEach.call(c.querySelectorAll('.fbc-text[contenteditable]'), function(t){
-    t.addEventListener('input', function(){ const nd=t.closest('.fbc-el'); const rec=_fbc.els.find(function(x){return x.id===nd.dataset.id;}); if(rec){ rec.text=t.innerText; } fbcGrow(); });
-  });
-}
-function fbcDrag(e, id, node, handle){
-  e.preventDefault();
-  const rec=_fbc.els.find(function(x){return x.id===id;}); if(!rec) return;
-  const s=_fbcScale||1;
-  const sx=e.clientX, sy=e.clientY, ox=rec.x||0, oy=rec.y||0;
-  node.classList.add('fbc-moving'); document.body.classList.add('fbc-dragging');
-  try{ handle.setPointerCapture(e.pointerId); }catch(_){}
-  const maxX=_fbc.w - (rec.type==='ts' ? 120 : (rec.w||240));
-  const move=function(ev){
-    rec.x=Math.max(0, Math.min(maxX, fbcSnap(ox+(ev.clientX-sx)/s)));
-    rec.y=Math.max(0, fbcSnap(oy+(ev.clientY-sy)/s));
-    node.style.left=rec.x+'px'; node.style.top=rec.y+'px';
-  };
-  const up=function(ev){
-    try{ handle.releasePointerCapture(e.pointerId); }catch(_){}
-    handle.removeEventListener('pointermove',move); handle.removeEventListener('pointerup',up); handle.removeEventListener('pointercancel',up);
-    node.classList.remove('fbc-moving'); document.body.classList.remove('fbc-dragging'); fbcGrow();
-  };
-  handle.addEventListener('pointermove',move); handle.addEventListener('pointerup',up); handle.addEventListener('pointercancel',up);
-}
-function fbcResize(e, id, node, handle){
-  e.preventDefault(); e.stopPropagation();
-  const rec=_fbc.els.find(function(x){return x.id===id;}); if(!rec) return;
-  const s=_fbcScale||1;
-  const sx=e.clientX, ow=rec.w||node.offsetWidth;
-  document.body.classList.add('fbc-dragging');
-  try{ handle.setPointerCapture(e.pointerId); }catch(_){}
-  const move=function(ev){ rec.w=Math.max(120, Math.min(_fbc.w-(rec.x||0), fbcSnap(ow+(ev.clientX-sx)/s))); node.style.width=rec.w+'px'; fbcGrow(); };
-  const up=function(){
-    try{ handle.releasePointerCapture(e.pointerId); }catch(_){}
-    handle.removeEventListener('pointermove',move); handle.removeEventListener('pointerup',up); handle.removeEventListener('pointercancel',up);
-    document.body.classList.remove('fbc-dragging'); fbcGrow();
-  };
-  handle.addEventListener('pointermove',move); handle.addEventListener('pointerup',up); handle.addEventListener('pointercancel',up);
-}
-function fbcSerialize(){
-  const c=document.getElementById('fbc');
-  if(c){ _fbc.els.forEach(function(e){ if(e.type==='text'){ const t=c.querySelector('.fbc-el[data-id="'+e.id+'"] .fbc-text'); if(t) e.text=t.innerText; } }); }
-  return { w:_fbc.w, els:_fbc.els.filter(function(e){ return !(e.type==='text' && !String(e.text||'').trim()); }).map(function(e){ return Object.assign({},e); }) };
-}
-function fbcHasContent(){ const s=fbcSerialize(); return s.els.some(function(e){ return e.type==='text'||e.type==='clip'||e.type==='ts'; }); }
-function fbCitePicker(btn){
-  Array.prototype.forEach.call(document.querySelectorAll('.fb-cite-pop'), function(p){ p.remove(); });
-  const refs=(window.Comments&&Comments.readMedia)? Comments.readMedia('fbref') : [];
-  if(!refs.length){ showToast('Attach a reference below first, then cite it.', 3200); return; }
-  const pop=document.createElement('div'); pop.className='fb-cite-pop';
-  pop.innerHTML = refs.map(function(m,i){ const label=escHtml(m.name || (m.type==='mux'?'Video':m.type==='image'?'Image':(m.type||'Reference'))); return '<button class="fb-cite-opt" onmousedown="event.preventDefault()" onclick="fbInsertCite('+(i+1)+')">['+(i+1)+'] '+label+'</button>'; }).join('');
-  document.body.appendChild(pop);
-  const r=btn.getBoundingClientRect(); pop.style.left=Math.max(10,Math.min(r.left, window.innerWidth-250))+'px'; pop.style.top=(r.bottom+6)+'px';
-  setTimeout(function(){ const h=function(e){ if(!pop.contains(e.target)){ pop.remove(); document.removeEventListener('mousedown',h); } }; document.addEventListener('mousedown',h); }, 0);
-}
-function fbInsertCite(n){
-  Array.prototype.forEach.call(document.querySelectorAll('.fb-cite-pop'), function(p){ p.remove(); });
-  fbInsertNode('<span class="fb-chip fb-cite" contenteditable="false" data-ref="'+n+'">['+n+']</span> ');
-}
-window.fbGotoRef=function(n){ const el=document.getElementById('fb-ref-'+n); if(el){ el.scrollIntoView({behavior:'smooth',block:'center'}); el.classList.add('fb-ref-flash'); setTimeout(function(){ el.classList.remove('fb-ref-flash'); },1300); } };
-
-function fbAttachScore(input){
-  const f=input.files&&input.files[0]; if(!f) return;
-  _fbScore = { type:(f.type==='application/pdf'?'file':'image'), _localUrl:URL.createObjectURL(f), name:f.name };
-  // The tool now clips from the score you just added (same as a member-supplied one).
-  const st=document.getElementById('fb-score-tool'); if(st) st.innerHTML=FB_CLIP_SVG+'Clip score';
-  showToast('Score added. Drag a frame over the passage, then clip it into your feedback.', 3800);
-  fbOpenClipper();
-}
-
-function fbInsertTimestamp(){
-  if(!_fbVideoId){ showToast('There is no video to timestamp.', 2600); return; }
-  const v=document.getElementById('fb-vid'); const sec = v? Math.floor(v.currentTime||0) : 0;
-  fbInsertNode('<span class="fb-chip fb-ts" contenteditable="false" data-sec="'+sec+'">'+FB_PLAY+' '+_fmtTime(sec)+'</span> ');
-}
-function fbInsertNode(html){
-  const ed=document.getElementById('fb-ed'); if(!ed) return; ed.focus();
-  const sel=window.getSelection();
-  if(_fbRange){ try{ sel.removeAllRanges(); sel.addRange(_fbRange); }catch(_){} }
-  try{ document.execCommand('insertHTML', false, html); }
-  catch(_){ ed.insertAdjacentHTML('beforeend', html); }
-  try{ const s=window.getSelection(); if(s && s.rangeCount && ed.contains(s.anchorNode)) _fbRange=s.getRangeAt(0).cloneRange(); }catch(_){}
-}
-function fbSerializeDoc(){
-  const ed=document.getElementById('fb-ed'); if(!ed) return [];
-  const blocks=[]; let cur=[];
-  const pushT=function(s){ if(s) cur.push({x:'t',s:s}); };
-  const flush=function(){ if(cur.length) blocks.push({runs:cur}); cur=[]; };
-  const walk=function(node){
-    Array.prototype.forEach.call(node.childNodes, function(n){
-      if(n.nodeType===3){ pushT(n.nodeValue); return; }
-      if(n.nodeType!==1) return;
-      const el=n, cl=el.classList;
-      if(cl&&cl.contains('fb-ts')) cur.push({x:'ts',sec:+(el.dataset.sec||0)});
-      else if(cl&&cl.contains('fb-cite')) cur.push({x:'cite',i:+(el.dataset.ref||0)});
-      else if(cl&&cl.contains('fb-clip')) cur.push({x:'clip',url:el.dataset.url||el.getAttribute('src')||''});
-      else if(el.tagName==='BR'){ flush(); }
-      else if(el.tagName==='DIV'||el.tagName==='P'){ flush(); walk(el); flush(); }
-      else walk(el);
-    });
-  };
-  walk(ed); flush();
-  return blocks;
-}
-function fbPlain(doc){ return (doc||[]).map(function(b){ return (b.runs||[]).map(function(r){ return r.x==='t'?r.s:(r.x==='ts'?('['+_fmtTime(r.sec)+']'):''); }).join(''); }).join('\n').trim(); }
-function fbRenderDoc(doc){
-  return (doc||[]).map(function(b){
-    const inner=(b.runs||[]).map(function(r){
-      if(r.x==='t') return escHtml(r.s);
-      if(r.x==='ts') return '<button class="fb-ts-chip" onclick="fbSeek('+(+r.sec||0)+')">'+FB_PLAY+' '+_fmtTime(r.sec)+'</button>';
-      if(r.x==='cite') return '<sup class="fb-cite-ref" onclick="fbGotoRef('+(+r.i||0)+')">['+(+r.i||0)+']</sup>';
-      if(r.x==='clip') return (/^https?:\/\//.test(r.url||'')? '<img class="fb-clip" src="'+escHtml(r.url)+'" alt="score excerpt" onclick="fbZoomClip(this.src)">':'');
-      return '';
-    }).join('');
-    return '<p class="fb-p">'+(inner||'')+'</p>';
-  }).join('');
-}
-// ── Reading-document feedback model ─────────────────────────────────────────────
-// The feedback is a stack of POINTS. Each point is a paragraph (text with inline
-// timestamp chips) that can have one score clip attached. The clip sits beside the
-// words on a wide screen and stacks under them on a phone; the timestamps read inside
-// the sentence. Everything reflows at real size, so it reads the same on any device.
-const FB_PLUS='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>';
-const FB_CLIP_AR=16/7;            // the one shape every clip takes, so clip boxes are uniform
-let _fbDoc={points:[]}, _fbDocEditable=false, _fbPtId=0, _fbPtFocus=null, _fbPtRange=null, _fbDragTs=null, _fbDraftTimer=null;
-function fbDocReset(state){
-  if(state && Array.isArray(state.points)){
-    _fbDoc={ points: state.points.map(function(p){ return { id:fbPtNewId(), runs:Array.isArray(p.runs)?p.runs.slice():[], clip:(p.clip&&p.clip.url)?{url:p.clip.url}:null }; }) };
-  } else { _fbDoc={ points:[] }; }
-  _fbPtFocus=null; _fbPtRange=null;
-}
-function fbPtNewId(){ return 'p'+(++_fbPtId); }
-function fbPtRunsHtml(runs, editable){
-  return (runs||[]).map(function(r){
-    if(r.x==='ts'){
-      if(editable) return '<span class="fb-ts-ed" draggable="true" contenteditable="false" data-sec="'+(+r.sec||0)+'" title="Drag to move it in the sentence">'+FB_PLAY+' '+_fmtTime(r.sec)+'</span>';
-      return '<button class="fb-ts-chip" onclick="fbSeek('+(+r.sec||0)+')">'+FB_PLAY+' '+_fmtTime(r.sec)+'</button>';
-    }
-    return escHtml(r.s||'').replace(/\n/g,'<br>');
-  }).join('');
-}
-function fbPtRowHtml(pt, editable){
-  const hasClip=!!(pt.clip&&pt.clip.url);
-  const textHtml=fbPtRunsHtml(pt.runs, editable);
-  const clipHtml = hasClip
-    ? '<figure class="fb-pt-clip"><img src="'+escHtml(pt.clip.url)+'" alt="score excerpt" draggable="false"'+(editable?'':' onclick="fbZoomClip(this.src)"')+'>'
-      + (editable?'<button class="fb-pt-clipx" onclick="fbPtClipRemove(\''+pt.id+'\')" aria-label="Remove clip">'+AQ_X+'</button>':'')
-      + '</figure>'
-    : '';
-  const ctrls = editable ? '<div class="fb-pt-ctrls"><button class="fb-pt-del" onclick="fbPtDel(\''+pt.id+'\')" aria-label="Delete point">'+AQ_X+'</button></div>' : '';
-  return '<div class="fb-pt'+(hasClip?' has-clip':'')+(editable&&pt.id===_fbPtFocus?' foc':'')+'" data-id="'+pt.id+'">'
-    + '<div class="fb-pt-main">'
-    +   '<div class="fb-ptext"'+(editable?' contenteditable="true" data-ph="Write your point. Use Timestamp to mark a moment."':'')+' data-id="'+pt.id+'">'+textHtml+'</div>'
-    +   ctrls
-    + '</div>'
-    + clipHtml
-    + '</div>';
-}
-function fbDocRender(editable){
-  _fbDocEditable=!!editable;
-  const d=document.getElementById('fb-doc'); if(!d) return;
-  d.classList.toggle('ro', !editable);
-  const pts=_fbDoc.points;
-  let html = pts.map(function(p){ return fbPtRowHtml(p, editable); }).join('');
-  if(editable){
-    if(!pts.length) html += '<div class="fb-doc-hint">Start with <b>Text</b> to write a point, then attach a <b>Clip score</b> or drop a <b>Timestamp</b> into the words. Each point reads on its own, on any screen.</div>';
-    html += '<button class="fb-pt-add" onclick="fbPtAdd()">'+FB_PLUS+' Add a point</button>';
-  }
-  d.innerHTML=html;
-  if(editable){ fbDocBind(); fbDraftSaveSoon(); }
-}
-function fbDocBind(){
-  const d=document.getElementById('fb-doc'); if(!d) return;
-  const save=function(t){ const s=window.getSelection(); if(s&&s.rangeCount&&t.contains(s.anchorNode)){ _fbPtRange=s.getRangeAt(0).cloneRange(); } };
-  Array.prototype.forEach.call(d.querySelectorAll('.fb-ptext[contenteditable]'), function(t){
-    t.addEventListener('focus', function(){ _fbPtFocus=t.dataset.id; _fbMarkFoc(); save(t); });
-    t.addEventListener('keyup', function(){ save(t); });
-    t.addEventListener('mouseup', function(){ save(t); });
-    t.addEventListener('input', function(){ save(t); fbDraftSaveSoon(); });
-  });
-  // Delegated drag handlers, bound once to the persistent #fb-doc, so a timestamp chip
-  // can be dragged to a new spot in its sentence (or into another point's sentence).
-  if(!d._fbDragBound){
-    d._fbDragBound=true;
-    d.addEventListener('dragstart', function(e){
-      const chip=e.target&&e.target.closest?e.target.closest('.fb-ts-ed'):null; if(!chip) return;
-      _fbDragTs=chip; chip.classList.add('fb-ts-drag');
-      try{ e.dataTransfer.effectAllowed='move'; e.dataTransfer.setData('text/plain',''); }catch(_){}
-    });
-    d.addEventListener('dragover', function(e){
-      if(!_fbDragTs) return; const t=e.target&&e.target.closest?e.target.closest('.fb-ptext[contenteditable]'):null; if(!t) return;
-      e.preventDefault(); try{ e.dataTransfer.dropEffect='move'; }catch(_){}
-      if(t!==d._fbDropEl){ if(d._fbDropEl) d._fbDropEl.classList.remove('fb-drop-ok'); d._fbDropEl=t; t.classList.add('fb-drop-ok'); }
-    });
-    d.addEventListener('drop', function(e){
-      if(d._fbDropEl){ d._fbDropEl.classList.remove('fb-drop-ok'); d._fbDropEl=null; }
-      const chip=_fbDragTs; if(!chip){ return; }
-      const t=e.target&&e.target.closest?e.target.closest('.fb-ptext[contenteditable]'):null;
-      chip.classList.remove('fb-ts-drag'); _fbDragTs=null;
-      if(!t){ return; }
-      e.preventDefault();
-      const rng=_fbCaretFromPoint(e.clientX, e.clientY); if(!rng) return;
-      try{
-        if(chip.parentNode) chip.parentNode.removeChild(chip);
-        rng.insertNode(chip);
-        // pad with spaces so the chip never glues against a neighbouring word
-        if(!chip.nextSibling || (chip.nextSibling.nodeType===3 && !/^[\s ]/.test(chip.nextSibling.nodeValue))) chip.after(document.createTextNode(' '));
-        if(chip.previousSibling && chip.previousSibling.nodeType===3 && !/[\s ]$/.test(chip.previousSibling.nodeValue)) chip.before(document.createTextNode(' '));
-        _fbPtFocus=t.dataset.id; _fbMarkFoc(); fbDocSync(); fbDraftSaveSoon();
-      }catch(_){}
-    });
-    d.addEventListener('dragend', function(){ if(d._fbDropEl){ d._fbDropEl.classList.remove('fb-drop-ok'); d._fbDropEl=null; } if(_fbDragTs){ _fbDragTs.classList.remove('fb-ts-drag'); _fbDragTs=null; } });
-  }
-}
-function _fbCaretFromPoint(x,y){
-  if(document.caretRangeFromPoint){ try{ return document.caretRangeFromPoint(x,y); }catch(_){} }
-  if(document.caretPositionFromPoint){ try{ const p=document.caretPositionFromPoint(x,y); if(p){ const r=document.createRange(); r.setStart(p.offsetNode,p.offset); r.collapse(true); return r; } }catch(_){} }
-  return null;
-}
-// Draft autosave: keep the in-progress writing in localStorage keyed to the request, so
-// a refresh (or a closed tab) never loses it. Restored on open, cleared on deliver.
-function _fbDraftKey(id){ return 'fbdraft:'+id; }
-function fbDraftSave(){
-  if(!_fbDocEditable || !_fbcReqId) return;
-  try{
-    const doc=fbDocSerialize();
-    if(!doc.points.length){ localStorage.removeItem(_fbDraftKey(_fbcReqId)); return; }
-    localStorage.setItem(_fbDraftKey(_fbcReqId), JSON.stringify({ points:doc.points, at:Date.now() }));
-  }catch(_){}
-}
-function fbDraftSaveSoon(){ if(_fbDraftTimer) clearTimeout(_fbDraftTimer); _fbDraftTimer=setTimeout(fbDraftSave, 500); }
-function fbDraftLoad(id){ try{ const raw=localStorage.getItem(_fbDraftKey(id)); if(!raw) return null; const o=JSON.parse(raw); return (o&&Array.isArray(o.points)&&o.points.length)? o : null; }catch(_){ return null; } }
-function fbDraftClear(id){ try{ if(_fbDraftTimer){ clearTimeout(_fbDraftTimer); _fbDraftTimer=null; } localStorage.removeItem(_fbDraftKey(id)); }catch(_){} }
-function _fbMarkFoc(){ Array.prototype.forEach.call(document.querySelectorAll('#fb-doc .fb-pt'), function(p){ p.classList.toggle('foc', p.dataset.id===_fbPtFocus); }); }
-// Read the live contenteditable text back into the model before any re-render, so a
-// re-render (add / delete / attach) never discards what was just typed in another point.
-function _fbRunsFrom(el){
-  const runs=[]; const pushT=function(s){ if(s) runs.push({x:'t',s:s}); };
-  const walk=function(node){
-    Array.prototype.forEach.call(node.childNodes, function(n){
-      if(n.nodeType===3){ pushT(n.nodeValue); return; }
-      if(n.nodeType!==1) return;
-      if(n.classList && n.classList.contains('fb-ts-ed')){ runs.push({x:'ts',sec:+(n.dataset.sec||0)}); return; }
-      if(n.tagName==='BR'){ pushT('\n'); return; }
-      if(n.tagName==='DIV'||n.tagName==='P'){ if(runs.length){ const last=runs[runs.length-1]; if(!(last.x==='t'&&/\n$/.test(last.s))) pushT('\n'); } walk(n); return; }
-      walk(n);
-    });
-  };
-  walk(el);
-  return runs;
-}
-function fbDocSync(){
-  const d=document.getElementById('fb-doc'); if(!d) return;
-  _fbDoc.points.forEach(function(p){ const t=d.querySelector('.fb-ptext[data-id="'+p.id+'"]'); if(t) p.runs=_fbRunsFrom(t); });
-}
-function fbPtAdd(){
-  fbDocSync();
-  const p={ id:fbPtNewId(), runs:[], clip:null };
-  _fbDoc.points.push(p); _fbPtFocus=p.id; fbDocRender(true);
-  const t=document.querySelector('.fb-ptext[data-id="'+p.id+'"]'); if(t) t.focus();
-}
-function fbPtDel(id){
-  fbDocSync();
-  _fbDoc.points=_fbDoc.points.filter(function(p){ return p.id!==id; });
-  if(_fbPtFocus===id) _fbPtFocus=null;
-  fbDocRender(true);
-}
-function fbPtClipRemove(id){
-  fbDocSync();
-  const p=_fbDoc.points.find(function(x){ return x.id===id; }); if(p) p.clip=null;
-  fbDocRender(true);
-}
-function _fbPtCurrent(){
-  let p = _fbPtFocus ? _fbDoc.points.find(function(x){ return x.id===_fbPtFocus; }) : null;
-  if(!p) p = _fbDoc.points[_fbDoc.points.length-1] || null;
-  return p;
-}
-function fbPtAttachClip(url){
-  fbDocSync();
-  let p=_fbPtCurrent();
-  if(!p){ p={ id:fbPtNewId(), runs:[], clip:null }; _fbDoc.points.push(p); }
-  p.clip={ url:url }; _fbPtFocus=p.id; fbDocRender(true);
-}
-function fbPtInsertTs(){
-  const v=fbcVideoEl(); if(!v){ showToast('There is no recording to timestamp.', 3000); return; }
-  const sec=fbcVideoTime();
-  fbDocSync();
-  let p=_fbPtCurrent();
-  if(!p){ fbPtAdd(); p=_fbDoc.points[_fbDoc.points.length-1]; }
-  const t=document.querySelector('.fb-ptext[data-id="'+p.id+'"]'); if(!t) return;
-  t.focus(); _fbPtFocus=p.id;
-  const inFocus = _fbPtRange && t.contains(_fbPtRange.startContainer);
-  if(inFocus){ try{ const s=window.getSelection(); s.removeAllRanges(); s.addRange(_fbPtRange); }catch(_){} }
-  const html='<span class="fb-ts-ed" draggable="true" contenteditable="false" data-sec="'+sec+'" title="Drag to move it in the sentence">'+FB_PLAY+' '+_fmtTime(sec)+'</span> ';
-  try{ document.execCommand('insertHTML', false, html); }
-  catch(_){ t.insertAdjacentHTML('beforeend', html); }
-  try{ const s=window.getSelection(); if(s&&s.rangeCount&&t.contains(s.anchorNode)) _fbPtRange=s.getRangeAt(0).cloneRange(); }catch(_){}
-  fbDraftSaveSoon();
-}
-function fbDocSerialize(){
-  fbDocSync();
-  const points=_fbDoc.points.map(function(p){
-    return { runs:(p.runs||[]).slice(), clip:(p.clip&&p.clip.url)?{url:p.clip.url}:null };
-  }).filter(function(p){
-    const hasText=(p.runs||[]).some(function(r){ return r.x==='ts' || (r.x==='t' && String(r.s||'').trim()); });
-    return hasText || p.clip;
-  });
-  return { points:points };
-}
-function fbDocHasContent(){ return fbDocSerialize().points.length>0; }
-function fbDocPlain(points){ return (points||[]).map(function(p){ return (p.runs||[]).map(function(r){ return r.x==='t'?r.s:''; }).join(''); }).join(' ').replace(/\s+/g,' ').trim(); }
-function fbRenderPoints(points){
-  return (points||[]).map(function(p){ return fbPtRowHtml({ id:'d'+(++_fbPtId), runs:p.runs||[], clip:p.clip||null }, false); }).join('');
-}
-window.fbSeek=function(sec){ const v=document.getElementById('fb-rec')||document.getElementById('fb-dvid')||document.querySelector('.fb-st-rec mux-player, .fb-st-rec video, .fb-dv-rec mux-player, .fb-dv-rec video'); if(v){ try{ v.currentTime=sec; if(v.play) v.play(); }catch(_){}; v.scrollIntoView({block:'nearest',behavior:'smooth'}); } };
-window.fbZoomClip=function(url){ let ov=document.getElementById('fb-zoom'); if(!ov){ ov=document.createElement('div'); ov.id='fb-zoom'; ov.className='fb-zoom'; ov.onclick=function(){ ov.classList.remove('open'); }; document.body.appendChild(ov); } ov.innerHTML='<img src="'+escHtml(url)+'" alt="">'; ov.classList.add('open'); };
-
-async function fbDeliver(id){ if(_gfix){ showToast('Gallery preview — nothing was delivered.'); return; }
-  if(!fbDocHasContent()){ showToast('Add some feedback to the page first.', 3000); return; }
-  const ok=await askDialog({ title:'Deliver this feedback?', body:'It will be sent to them and the '+fmt(CAT.feedback.cost)+' credits they are holding will be charged. You can still exchange follow-up messages afterwards.', yes:'Deliver', no:'Keep editing', coin:false });
-  if(!ok) return;
-  const btn=document.getElementById('fb-deliver'); if(btn){ if(btn.disabled) return; btn.disabled=true; }
-  let refs=[]; try{ if(window.Comments) refs=await Comments.uploadMedia('fbref'); }
-  catch(e){ showToast(e&&e.message?e.message:'An attachment is still uploading.', 3800); if(btn) btn.disabled=false; return; }
-  const doc=fbDocSerialize();
-  const plain=fbDocPlain(doc.points).slice(0,400);
-  const resp={ points:doc.points, refs:refs||[], text:plain };
-  const { error } = await db.rpc('deliver_credit_request', { p_id:id, p_response:resp });
-  if(error){ showToast('Could not deliver. '+(error.message||''), 4200); if(btn) btn.disabled=false; return; }
-  fbDraftClear(id);
-  showToast('Feedback delivered. They have been notified.');
-  go({ flow:'feedback', req:id });
-}
-
-async function renderFeedbackDeliverable(view, r, owner, own){
-  await ensureMattIdentity();
-  const resp = r.response||{}; const fm=_fbMedia(r);
-  const vidId = resp.videoId || (fm.video? (fm.video.playbackId||fm.video.playback_id):null);
-  let mName=myName, mAv=myAvatar;
-  if(owner && !own){ try{ const { data }=await db.rpc('get_profile_row',{p_email:r.email}); const row=Array.isArray(data)?data[0]:data; if(row){ mName=row.name||(r.email||'').split('@')[0]; mAv=row.avatar_url||null; } else { mName=(r.email||'').split('@')[0]; mAv=null; } }catch(_){ mName=(r.email||'').split('@')[0]; mAv=null; } }
-  const mFirst = escHtml((String(mName||'').trim().split(/\s+/)[0])||mName);
-  const cancelled = r.status==='cancelled';
-  // Follow-up turn/window: the delivery is the first owner reply.
-  const replies = (cancelled? [] : [{from:'owner', at:r.delivered_at||r.created_at}]).concat(Array.isArray(r.messages)?r.messages:[]);
-  const lastMsg = replies.length? replies[replies.length-1] : null;
-  const lastIsOwner = !!(lastMsg && lastMsg.from==='owner');
-  const windowOpen = lastIsOwner && lastMsg.at && (Date.now()-Date.parse(lastMsg.at)) <= 2*864e5;
-  const canSend = !cancelled && (owner || windowOpen);
-  // Follow-up messages after the delivery (r.messages) render as bubbles.
-  let follow='';
-  (Array.isArray(r.messages)?r.messages:[]).forEach(function(m){
-    const isO=m.from==='owner'; const mine=isO===owner;
-    const who=isO?(owner?'You':'Matt'):(owner?mFirst:'You');
-    follow += '<div class="aq-msg'+(mine?' me':'')+'">'+aqAvatar(mine?'me':'', isO?mattAvatar:mAv, isO?'M':(mName||'?').trim()[0]||'?')
-      + '<div class="aq-msg-b"><div class="aq-who">'+who+'</div><div class="aq-bubble'+(mine?' me':'')+'">'+msgBody(m.text)+aqMedia(m.media)+'</div></div></div>';
-  });
-  const refsHtml = (resp.refs&&resp.refs.length)? '<div class="fb-refs"><div class="fb-refs-title">Reference material</div>'+resp.refs.map(function(m,i){ return '<div class="fb-ref" id="fb-ref-'+(i+1)+'"><span class="fb-ref-n">'+(i+1)+'</span><div class="fb-ref-m">'+aqMedia([m])+'</div></div>'; }).join('')+'</div>' : '';
-  // Every moment Matt timestamped, as a clickable jump row under the video.
-  const stampSet = {};
-  (resp.doc||[]).forEach(function(b){ (b.runs||[]).forEach(function(rn){ if(rn.x==='ts') stampSet[+rn.sec||0]=1; }); });
-  (resp.points||[]).forEach(function(p){ (p.runs||[]).forEach(function(rn){ if(rn.x==='ts') stampSet[+rn.sec||0]=1; }); });
-  const stamps = Object.keys(stampSet).map(Number).sort(function(a,b){return a-b;});
-  const marks = (stamps.length && vidId)? '<div class="fb-marks-rail"><div class="fb-marks-h">Timestamps referenced</div><div class="fb-marks">'+stamps.map(function(s){ return '<button class="fb-mark" onclick="fbSeek('+s+')">'+FB_PLAY+' '+_fmtTime(s)+'</button>'; }).join('')+'</div></div>' : '';
-  const k='askreply';
-  const windowClosed = !owner && lastIsOwner && !windowOpen && !cancelled;   // answered, past the follow-up window
-  let dock='';
-  if(!cancelled){
-    // Composer is always present (greyed when the member can't send), mirroring the
-    // question thread, with the placeholder carrying the reason: awaiting Matt, or
-    // the window has closed. The owner can always send.
-    const ph = owner ? ('Reply to '+mFirst+'…')
-             : canSend ? 'Send a follow-up…'
-             : windowClosed ? 'This conversation has closed. You can send Matt a new recording any time.'
-             : 'Matt will reply here, and you\'ll get a notification when he does.';
-    const dis = canSend ? '' : ' disabled';
-    const lock = canSend ? '' : ' is-locked';
-    const memberTools='<div class="aq-ctoolbar"><button class="aq-tbtn" title="Add a photo" onclick="document.getElementById(\'tc-fi-img-'+k+'\').click()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg></button><button class="aq-tbtn" title="Attach a file" onclick="document.getElementById(\'tc-fi-file-'+k+'\').click()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg></button><input type="file" id="tc-fi-img-'+k+'" accept="image/*" multiple style="display:none" onchange="tcHandleImage(this,\''+k+'\')"><input type="file" id="tc-fi-file-'+k+'" accept=".pdf,.doc,.docx,.txt,.mp3,.wav,.m4a,.mid,.midi,.xml,.musicxml,.mxl" style="display:none" onchange="tcHandleFile(this,\''+k+'\')"></div>';
-    const ownerTools=(window.Comments&&Comments.toolbarHtml)?Comments.toolbarHtml(k):memberTools;
-    const toolsHtml = canSend ? (owner?ownerTools:memberTools) : '';
-    const prev = (canSend && !owner) ? '<div id="inline-media-preview-'+k+'"></div>' : '';
-    // Mobile score access sits here, above the composer (where the question thread's
-    // "What Matt sees" trigger sits), so the composer itself stays flush at the bottom.
-    const SHEET_IC='<svg class="eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h3.5"/></svg>';
-    const sheetTrig = fm.score ? '<button type="button" class="fr-sheet-trigger" onclick="frToggleScore(true)">'+SHEET_IC+'<span class="fr-sheet-tx">'+(owner?'Their score':'Your sheet music')+'</span><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 15l-6-6-6 6"/></svg></button>' : '';
-    dock='<div class="aq-dock">'+sheetTrig+prev+'<div class="aq-composer'+lock+'">'+toolsHtml+'<div class="aq-input-row"><textarea class="aq-ctext" id="aq-reply" oninput="_taGrow(this)" placeholder="'+escHtml(ph)+'"'+dis+'></textarea><button class="aq-csend" id="aq-reply-send" aria-label="Send" onclick="aqThreadSend(\''+r.id+'\')"'+dis+'>'+AQ_SEND+'</button></div></div></div>';
-  }
-  try{ if(window.Comments) Comments.clearState('askreply'); }catch(_){}
-  // The delivered page mirrors the editor: the recording top-left, the score as its
-  // own page on the right, and Matt's composed writing (read-only, scaled to fit) in
-  // between. Older deliveries that predate the canvas fall back to the article.
-  const hasPoints = resp.points && Array.isArray(resp.points) && resp.points.length;
-  const hasCanvas = !hasPoints && resp.canvas && Array.isArray(resp.canvas.els) && resp.canvas.els.length;
-  const scoreZone = (!cancelled && fm.score) ? frScoreZone(fm.score, owner?'Their score':'Your sheet music', !cancelled) : '';
-  const feedInner = hasPoints
-    ? (marks + '<div class="fb-doc ro" id="fb-doc">'+fbRenderPoints(resp.points)+'</div>')
-    : hasCanvas
-    ? '<div class="fbc-stage"><div class="fbc" id="fbc"></div></div>'
-    : (marks + '<article class="fb-article">'+(resp.doc? fbRenderDoc(resp.doc) : (resp.text? '<p class="fb-p">'+escHtml(resp.text)+'</p>':'<p class="fb-p">Your feedback is ready.</p>'))+'</article>');
-  const feedBody = cancelled
-    ? '<div class="fr-cancelled">This feedback was withdrawn and the '+fmt(r.cost)+' credits refunded.</div>'
-    : ('<div class="fr-feedlabel">'+(owner?'Your feedback':'From Matt')+'</div>' + feedInner + refsHtml + (follow? '<div class="fb-follow">'+follow+'</div>':''));
-  const fromAv = owner ? mAv : mattAvatar;
-  const fromName = owner ? mName : 'Matt';
-  const fromSub = owner ? 'their recording' : 'reviewed your recording';
-  const fromHtml = '<div class="fr-from">'+frAvatar(fromAv,(String(fromName||'?').trim()[0]||'?'))+'<div class="fr-from-t"><b>'+escHtml(fromName)+'</b><span>'+fromSub+'</span></div></div>';
-  const delDate = _frDate(r.delivered_at||r.created_at);
-  const statusPill = cancelled
-    ? '<span class="fr-pill lock">Withdrawn and refunded</span>'
-    : '<span class="fr-pill ok">'+FR_CHECK+'Delivered'+(delDate?(' '+delDate):'')+'</span>';
-  const privatePill = '<span class="fr-pill lock">'+FR_LOCK+(owner?('For '+escHtml(mFirst)):'Private')+'</span>';
-  view.innerHTML = '<div class="aq-flow">'
-    + '<div class="fr" data-score="'+(scoreZone?'has':'none')+'">'
-    +   '<header class="fr-bar">'
-    +     '<button class="fr-ic" aria-label="Back" onclick="go({flow:\'feedback\'})">'+FR_BACK+'</button>'
-    +     '<div class="fr-id"><div class="fr-eyb">'+(owner?('Feedback for '+mFirst):'Your feedback')+'</div>'+(r.body&&r.body.piece?'<div class="fr-piece">'+escHtml(r.body.piece)+'</div>':'')+'</div>'
-    +     '<div class="fr-spacer"></div>'
-    +     '<div class="fr-meta-bar">'+fromHtml+privatePill+statusPill+'</div>'
-    +     '<button class="fr-ic" aria-label="Close" onclick="go({})">'+AQ_X+'</button>'
-    +   '</header>'
-    +   '<div class="fr-main">'
-    +     '<div class="fr-left"><div class="fr-scroll">'+frRecZone(vidId)+'<div class="fr-page">'+feedBody+'</div></div>'+(dock?'<div class="fr-dock">'+dock+'</div>':'')+'</div>'
-    +     scoreZone
-    +   '</div>'
-    + '</div>'
-    + (cancelled?'':'<div class="fr-loading"><div class="fr-loading-in"><div class="fr-spin"></div><div class="fr-loading-t">Loading your feedback…</div></div></div>')
-    + '</div>';
-  var rm=document.getElementById('fr-recmeta');
-  if(rm){ rm.innerHTML = (owner?('<b>For '+escHtml(mFirst)+'</b>'):'<b>From Matt</b>') + (cancelled?' · Withdrawn':(' · <span class="ok">Delivered'+(delDate?(' '+delDate):'')+'</span>')); }
-  if(hasCanvas){ fbcReset(resp.canvas); fbcRender(false); setTimeout(function(){ fbcGrow(); }, 80); }
-  frRevealOnReady();
-}
-
-// ── Score clipper: render the score (PDF via PDF.js, or an image), drag a box,
-// crop to an image, upload it, and drop it inline into the feedback. ─────────────
-async function fbOpenClipper(){
-  if(!_fbScore){ const inp=document.getElementById('fb-attach-score'); if(inp) inp.click(); return; }  // attach first
-  const ov=document.getElementById('fb-clipper'); if(!ov) return;
-  _fbClipSel=null; _fbClipShown=false; ov.classList.add('open');
-  ov.innerHTML = '<div class="fb-clip-sheet"><div class="fb-clip-head"><span>Drag the frame over the passage, scale it from the corner, then clip</span><button class="fb-clip-x" onclick="fbCloseClipper()" aria-label="Close">'+AQ_X+'</button></div><div class="fb-clip-body" id="fb-clip-body"><div class="fb-clip-loading">Loading the score…</div></div><div class="fb-clip-foot"><button class="fb-clip-btn" id="fb-clip-go" onclick="fbClipGo()" disabled>Clip this frame</button></div></div>';
-  const bodyEl=document.getElementById('fb-clip-body');
-  const src=_fbScore.url || _fbScore._localUrl;
-  const name=_fbScore.name||src||'';
-  const isImg=_fbScore.type==='image' || /\.(png|jpe?g|gif|webp|bmp)($|\?)/i.test(name);
-  const isPdf=!isImg && (/\.pdf($|\?)/i.test(name) || _fbScore.mime==='application/pdf' || /\.pdf($|\?)/i.test(src||''));
-  if(!isImg && !isPdf){
-    // A .docx/.musicxml etc. can't be clipped; let the owner attach a PDF or photo.
-    fbCloseClipper(); showToast('That score file can\'t be clipped. Attach a PDF or a photo to clip from.', 4200);
-    const inp=document.getElementById('fb-attach-score'); if(inp){ _fbScore=null; inp.click(); } return;
-  }
-  try{
-    bodyEl.innerHTML='';
-    if(isPdf){
-      const pdfjs=await import('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.0.379/pdf.min.mjs');
-      pdfjs.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.0.379/pdf.worker.min.mjs';
-      const pdf=await pdfjs.getDocument(src).promise;
-      for(let i=1;i<=pdf.numPages;i++){
-        const page=await pdf.getPage(i);
-        const base=page.getViewport({scale:1});
-        const scale=Math.min(2.5,(bodyEl.clientWidth-24)/base.width);
-        const vp=page.getViewport({scale:scale});
-        const c=document.createElement('canvas'); c.width=vp.width; c.height=vp.height; c.className='fb-clip-canvas';
-        bodyEl.appendChild(c);
-        await page.render({canvasContext:c.getContext('2d'), viewport:vp}).promise;
-        fbClipAttach(c);
-      }
-    } else {
-      const img=new Image(); img.crossOrigin='anonymous';
-      await new Promise(function(res,rej){ img.onload=res; img.onerror=rej; img.src=src; });
-      const scale=Math.min(2.5,(bodyEl.clientWidth-24)/img.naturalWidth);
-      const c=document.createElement('canvas'); c.width=Math.round(img.naturalWidth*scale); c.height=Math.round(img.naturalHeight*scale); c.className='fb-clip-canvas';
-      bodyEl.appendChild(c); c.getContext('2d').drawImage(img,0,0,c.width,c.height);
-      fbClipAttach(c);
-    }
-  }catch(e){ bodyEl.innerHTML='<div class="fb-clip-loading">Could not open the score for clipping. '+escHtml(e&&e.message||'')+'</div>'; }
-}
-// An aspect-locked frame the owner positions over the score and scales from its corner.
-// The shape never changes, so every clip lands in an identical box, and the dimmed area
-// outside the frame shows exactly what will be captured.
-function fbClipAttach(canvas){
-  const wrap=document.createElement('div'); wrap.className='fb-clip-cwrap';
-  canvas.parentNode.insertBefore(wrap, canvas); wrap.appendChild(canvas);
-  const frame=document.createElement('div'); frame.className='fb-clip-frame'; frame.style.display='none';
-  frame.innerHTML='<div class="fb-clip-h"></div>'; wrap.appendChild(frame);
-  const handle=frame.querySelector('.fb-clip-h');
-  const cw=function(){ return canvas.clientWidth; }, chh=function(){ return canvas.clientHeight; };
-  const clamp=function(x,y,w){
-    w=Math.min(Math.max(60,w), cw()); let h=w/FB_CLIP_AR;
-    if(h>chh()){ h=chh(); w=h*FB_CLIP_AR; }
-    x=Math.max(0,Math.min(x, cw()-w)); y=Math.max(0,Math.min(y, chh()-h));
-    return { x:x, y:y, w:w, h:h };
-  };
-  const apply=function(r){
-    frame.style.left=r.x+'px'; frame.style.top=r.y+'px'; frame.style.width=r.w+'px'; frame.style.height=r.h+'px';
-    const sxr=canvas.width/cw(), syr=canvas.height/chh();
-    _fbClipSel={ canvas:canvas, x:r.x*sxr, y:r.y*syr, w:r.w*sxr, h:r.h*syr };
-    const go=document.getElementById('fb-clip-go'); if(go) go.disabled=false;
-  };
-  const show=function(cx,cy){
-    Array.prototype.forEach.call(document.querySelectorAll('.fb-clip-frame'), function(f){ if(f!==frame) f.style.display='none'; });
-    let w=Math.min(cw()*0.74, cw()); let h=w/FB_CLIP_AR; if(h>chh()){ h=chh()*0.74; w=h*FB_CLIP_AR; }
-    const x=(cx==null? (cw()-w)/2 : cx-w/2), y=(cy==null? (chh()-h)/2 : cy-h/2);
-    frame.style.display='block'; apply(clamp(x,y,w));
-  };
-  const ptxy=function(e){ const rc=canvas.getBoundingClientRect(); return { x:(e.touches?e.touches[0].clientX:e.clientX)-rc.left, y:(e.touches?e.touches[0].clientY:e.clientY)-rc.top }; };
-  const startMove=function(e){
-    e.stopPropagation(); const p=ptxy(e); const ox=parseFloat(frame.style.left)||0, oy=parseFloat(frame.style.top)||0, w=parseFloat(frame.style.width)||0;
-    const mv=function(ev){ const q=ptxy(ev); apply(clamp(ox+(q.x-p.x), oy+(q.y-p.y), w)); if(ev.cancelable)ev.preventDefault(); };
-    const up=function(){ window.removeEventListener('mousemove',mv); window.removeEventListener('mouseup',up); window.removeEventListener('touchmove',mv); window.removeEventListener('touchend',up); };
-    window.addEventListener('mousemove',mv); window.addEventListener('mouseup',up); window.addEventListener('touchmove',mv,{passive:false}); window.addEventListener('touchend',up); if(e.cancelable)e.preventDefault();
-  };
-  const startScale=function(e){
-    e.stopPropagation(); const p=ptxy(e); const ox=parseFloat(frame.style.left)||0, oy=parseFloat(frame.style.top)||0, ow=parseFloat(frame.style.width)||0;
-    const mv=function(ev){ const q=ptxy(ev); apply(clamp(ox,oy, ow+(q.x-p.x))); if(ev.cancelable)ev.preventDefault(); };
-    const up=function(){ window.removeEventListener('mousemove',mv); window.removeEventListener('mouseup',up); window.removeEventListener('touchmove',mv); window.removeEventListener('touchend',up); };
-    window.addEventListener('mousemove',mv); window.addEventListener('mouseup',up); window.addEventListener('touchmove',mv,{passive:false}); window.addEventListener('touchend',up); if(e.cancelable)e.preventDefault();
-  };
-  canvas.addEventListener('mousedown', function(e){ const p=ptxy(e); show(p.x,p.y); startMove(e); });
-  canvas.addEventListener('touchstart', function(e){ const p=ptxy(e); show(p.x,p.y); startMove(e); }, {passive:false});
-  frame.addEventListener('mousedown', startMove); frame.addEventListener('touchstart', startMove, {passive:false});
-  handle.addEventListener('mousedown', startScale); handle.addEventListener('touchstart', startScale, {passive:false});
-  if(!_fbClipShown){ _fbClipShown=true; show(); }   // show a ready frame on the first page
-}
-async function fbClipGo(){
-  if(!_fbClipSel) return; const s=_fbClipSel;
-  const out=document.createElement('canvas'); out.width=Math.max(1,Math.round(s.w)); out.height=Math.max(1,Math.round(s.h));
-  out.getContext('2d').drawImage(s.canvas, s.x, s.y, s.w, s.h, 0, 0, out.width, out.height);
-  const btn=document.getElementById('fb-clip-go'); if(btn){ btn.disabled=true; btn.textContent='Clipping…'; }
-  out.toBlob(async function(blob){
-    try{
-      if(!blob) throw new Error('empty');
-      const path='feedback-clips/'+Date.now()+'-'+Math.random().toString(36).slice(2)+'.png';
-      const up=await db.storage.from('community-uploads').upload(path, blob, { contentType:'image/png' });
+async function renderFeedback(view, reqId, editing){
+  view.innerHTML = '';
+  const NOTHING = 'Gallery preview: nothing was sent or changed.';
+  const preview = function(){ showToast(NOTHING); return false; };
+  AskFeedback.mount({
+    id: reqId, edit: editing, me: myEmail, cost: CAT.feedback.cost,
+    owner: function(r){ return ownerActive() || (isOwner() && String(r.email||'').toLowerCase()!==myEmail.toLowerCase()); },
+    balance: function(){ return _balance; }, toast: showToast, quiet: function(){ document.getElementById('toast').classList.remove('visible'); }, row: getRequest, who: _questionWho, practice: _questionPractice,
+    home: function(){ go({}); }, fresh: function(){ go({ flow:'feedback', 'new':'1' }); },
+    other: function(r){ history.replaceState({}, '', location.pathname+'?flow='+encodeURIComponent(r.kind)+'&req='+encodeURIComponent(r.id)); render(); },
+    after: function(){ if(!new URLSearchParams(location.search).get('flow')) render(); },
+    ready: async function(){ return _gfix ? preview() : requireAuth(); },
+    // A video that is no longer used by anything.
+    bin: async function(assetId){
+      if(_gfix || !assetId) return;
+      try{ const token = (await db.auth.getSession()).data.session.access_token;
+        await fetch('/api/daily', { method:'POST', headers:{ 'Content-Type':'application/json', 'Authorization':'Bearer '+token }, body:JSON.stringify({ action:'delete-mux-asset', assetId:assetId }) }); }catch(_){}
+    },
+    clip: async function(blob){
+      if(_gfix) return URL.createObjectURL(blob);
+      const path = 'feedback-clips/'+Date.now()+'-'+Math.random().toString(36).slice(2)+(blob.type==='image/png'?'.png':'.jpg');
+      const up = await db.storage.from('community-uploads').upload(path, blob, { contentType:blob.type||'image/jpeg' });
       if(up.error) throw up.error;
-      const url=db.storage.from('community-uploads').getPublicUrl(path).data.publicUrl;
-      fbPtAttachClip(url);
-      fbCloseClipper();
-    }catch(e){ showToast('Could not save the clip. '+(e&&e.message||''), 3800); const b=document.getElementById('fb-clip-go'); if(b){ b.disabled=false; b.textContent='Clip this frame'; } }
-  }, 'image/png');
+      return db.storage.from('community-uploads').getPublicUrl(path).data.publicUrl;
+    },
+    send: async function(piece, note, media){
+      const { data, error } = await spend('feedback', { piece:piece, note:note, media:media });
+      if(error){ if(/insufficient/i.test(error.message||'')){ await loadBalance(); return { err:'You don’t have enough credits for this.', poor:canAfford(CAT.feedback.cost)===false }; } return { err:'That didn’t send. Please try again.' }; }
+      const id = data && (Array.isArray(data) ? (data[0]&&data[0].request_id) : data.request_id);
+      if(!id) go({}); return { id:id || '' };
+    },
+    save: async function(id, piece, note, media){
+      const { error } = await db.rpc('credit_feedback_edit', { p_id:id, p_piece:piece, p_note:note, p_media:media });
+      if(!error) return {}; const m = error.message||'', done = /already been answered/i.test(m), gone = /request is closed/i.test(m);
+      return { err: done ? 'Matt has replied, so this can no longer be edited.' : gone ? 'This recording has been withdrawn.' : 'That didn’t save. Please try again.', stale:done||gone };
+    },
+    reply: async function(id, text, media, owner){
+      const { error } = await db.rpc('credit_thread_send', { p_id:id, p_text:text, p_media:media, p_as_owner:owner });
+      if(!error){ loadBalance(); return {}; }
+      const m = error.message||'', shut = /conversation has closed/i.test(m), gone = /request is closed/i.test(m), early = /wait for a reply/i.test(m);
+      return { err: shut ? 'This chat has closed.' : gone ? 'This recording has been withdrawn.' : early ? 'Matt needs to reply before you can write again.' : 'That didn’t send. Please try again.', stale: shut||gone||early };
+    },
+    deliver: async function(id, response){
+      const { data, error } = await db.rpc('deliver_credit_request', { p_id:id, p_response:response });
+      if(error){ const gone = /request is closed/i.test(error.message||''); return { err: gone ? 'This recording has been withdrawn.' : 'That didn’t send. Please try again.', stale:gone }; }
+      if(data && data.already) return { err:'This has already been answered.', stale:true };
+      loadBalance(); return {};
+    },
+    withdraw: async function(id){
+      if(_gfix){ preview(); return { err:NOTHING }; }
+      if(!await requireAuth()) return { err:'Please sign in again.' };
+      const { data, error } = await db.rpc('cancel_credit_request', { p_id:id });
+      if(error) return { err:'That didn’t withdraw. Please try again.' };
+      if(data && data.already) return { err:'This one has already been answered or withdrawn.', stale:true };
+      await loadBalance(); return {};
+    },
+    decline: async function(id, why){
+      if(_gfix) return { err:NOTHING };
+      if(!await requireAuth()) return { err:'Please sign in again.' };
+      let { data, error } = await db.rpc('decline_credit_request', { p_id:id, p_reason:why });
+      if(error && /only a question can be declined/i.test(error.message||'')){
+        // Before the database knows how to pass on a reason, never lose one quietly.
+        if(why) return { err:'Members can’t be sent a reason yet, so nothing has been declined. Clear the reason to decline without one.' };
+        ({ data, error } = await db.rpc('cancel_credit_request', { p_id:id }));
+      }
+      if(error) return { err:'That didn’t go through. Please try again.' };
+      if(data && data.already) return { err:'This one has already been answered or withdrawn.', stale:true };
+      return {};
+    }
+  });
 }
-function fbCloseClipper(){ const ov=document.getElementById('fb-clipper'); if(ov){ ov.classList.remove('open'); ov.innerHTML=''; } _fbClipSel=null; }
 
 // ── Plan flow ──────────────────────────────────────────────────────────────────
 async function renderPlan(view, reqId){
